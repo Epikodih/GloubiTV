@@ -440,6 +440,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playRequestError => 'Impossible de lancer la lecture.';
 
   @override
+  String resumeAt(String time) {
+    return 'Reprendre à $time';
+  }
+
+  @override
+  String get restart => 'Recommencer';
+
+  @override
   String get addFavorite => 'Ajouter aux favoris';
 
   @override

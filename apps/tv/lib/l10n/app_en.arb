@@ -193,6 +193,11 @@
   "play": "Play",
   "playSoon": "Playback is coming soon.",
   "playRequestError": "Could not start playback.",
+  "resumeAt": "Resume at {time}",
+  "@resumeAt": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "restart": "Start over",
   "addFavorite": "Add to favorites",
   "inFavorites": "In favorites",
   "addWatchlist": "Watch later",

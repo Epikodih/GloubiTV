@@ -194,6 +194,11 @@
   "play": "Lecture",
   "playSoon": "La lecture arrive bientôt.",
   "playRequestError": "Impossible de lancer la lecture.",
+  "resumeAt": "Reprendre à {time}",
+  "@resumeAt": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "restart": "Recommencer",
   "addFavorite": "Ajouter aux favoris",
   "inFavorites": "Dans les favoris",
   "addWatchlist": "À regarder plus tard",
