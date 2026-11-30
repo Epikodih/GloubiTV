@@ -54,8 +54,10 @@ Future<bool> showMediaDetails(
 }
 
 /// Demande la lecture de [media] au cœur, qui ouvre ensuite le lecteur.
+/// [resume] : reprendre où on s'était arrêté (sinon depuis le début).
 /// Lève [ApiException] si le cœur refuse (rien à lire, média masqué…).
-typedef MediaPlayCallback = Future<void> Function(Map<String, dynamic> media);
+typedef MediaPlayCallback = Future<void> Function(Map<String, dynamic> media,
+    {required bool resume});
 
 /// Contenu de la fiche : affiche, titre, infos (année, type, durée,
 /// classification, genres), résumé, puis les actions : Lecture, Favoris,
@@ -185,7 +187,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       _message = null;
     });
     try {
-      await onPlay(_media);
+      await onPlay(_media, resume: true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _message = e is ApiException
