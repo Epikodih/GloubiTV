@@ -59,8 +59,9 @@ mkdir -p ~/epikodi-essai/Musique && say -o /tmp/essai.aiff "Essai de lecture Epi
 | Action | Résultat attendu |
 |---|---|
 | OK sur une affiche, puis « Lecture » | le lecteur s'ouvre par-dessus la fiche et lit le média |
-| Échap (Retour) pendant la lecture | retour sur la fiche, focus sur « Lecture » |
-| « Lecture » à nouveau sur le même film | la lecture reprend là où on s'était arrêté |
+| Échap (Retour) pendant la lecture | retour sur la fiche, focus sur « Reprendre à … » avec la position où on s'est arrêté |
+| « Reprendre à … » | la lecture reprend là où on s'était arrêté |
+| Flèche droite puis OK sur le bouton rond « Recommencer » | la lecture repart du début |
 | « Lecture » sur une série ou un album | le cœur choisit l'épisode / la piste et la lit |
 | Média indisponible (fichier supprimé, puis rescan) | « Lecture » désactivé, « Indisponible » annoncé |
 
