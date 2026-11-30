@@ -150,6 +150,39 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('au retour du lecteur, la fiche affiche la nouvelle position',
+        (tester) async {
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      await tester.tap(playButton());
+      await transition(tester);
+      final fetches = backend.calls('GET', '/api/media/{id}').length;
+
+      // Le cœur a enregistré 10 min avec l'état « stopped » envoyé au Retour.
+      backend.on(
+          'GET',
+          '/api/media/{id}',
+          (_) => (
+                200,
+                {
+                  ...detailFixture,
+                  'progress': {
+                    ...detailFixture['progress'] as Map,
+                    'resume_at_s': 600
+                  },
+                }
+              ));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await transition(tester);
+      await settle(tester); // réponse de la fiche relue
+
+      expect(link.statuses.last, 'stopped');
+      expect(backend.calls('GET', '/api/media/{id}').length, fetches + 1);
+      expect(inDialog(find.text(fr.resumeAt('10:00'))), findsOneWidget);
+      expect(focusedLabel(), fr.resumeAt('10 min'), reason: 'focus gardé');
+      await unmount(tester);
+    });
+
     testWidgets('rien à reprendre : « Lecture » seul', (tester) async {
       backend.on('GET', '/api/media/{id}',
           (_) => (200, {...detailFixture, 'progress': null}));

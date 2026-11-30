@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../player/server_player.dart';
 import '../player/time_format.dart';
 import 'library_section.dart';
 import 'media_card.dart';
@@ -103,10 +104,29 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
   bool _busy = false;
   String? _message;
 
+  /// Fermeture du lecteur ouvert depuis la fiche : la position de reprise
+  /// a changé, on relit la fiche.
+  Listenable? _playerClosed;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final closed = PlaybackHost.closedOf(context);
+    if (closed == _playerClosed) return;
+    _playerClosed?.removeListener(_load);
+    _playerClosed = closed?..addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    _playerClosed?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
