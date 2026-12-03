@@ -1,5 +1,8 @@
 name: epikodi_remote
 publish_to: none
+# Version affichée par l'app (nom+numéro de build) : iOS et Android la lisent
+# ici. Garder le nom égal à appVersion (lib/config.dart).
+version: 0.1.0+1
 resolution: workspace
 environment:
   sdk: ^3.6.0
