@@ -35,6 +35,7 @@ void main() {
 
   Finder dialog() => find.byKey(const ValueKey('media-details'));
   Finder playButton() => find.byKey(const ValueKey('details-play'));
+  Finder restartButton() => find.byKey(const ValueKey('details-restart'));
   Finder inDialog(Finder f) => find.descendant(of: dialog(), matching: f);
 
   String? focusedLabel() => FocusManager.instance.primaryFocus?.context
@@ -98,9 +99,9 @@ void main() {
       (tester) async {
     await pumpLibrary(tester);
     await openDetails(tester, 2);
-    // « Lecture » a le focus à l'ouverture de la fiche : Entrée lance.
+    // « Reprendre » a le focus à l'ouverture de la fiche : Entrée lance.
     final before = FocusManager.instance.primaryFocus;
-    expect(focusedLabel(), fr.play);
+    expect(focusedLabel(), fr.resumeAt('5 min'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await transition(tester);
     expect(find.byType(PlayerScreen), findsOneWidget);
@@ -112,6 +113,85 @@ void main() {
     expect(dialog(), findsOneWidget);
     expect(FocusManager.instance.primaryFocus, before);
     await unmount(tester);
+  });
+
+  group('reprise (#24)', () {
+    testWidgets(
+        'position enregistrée : « Reprendre à 5:12 » et « Recommencer »',
+        (tester) async {
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      expect(inDialog(find.text(fr.resumeAt('5:12'))), findsOneWidget);
+      expect(semanticsLabel(fr.resumeAt('5 min')), findsOneWidget);
+      expect(restartButton(), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('« Recommencer » demande la lecture depuis le début',
+        (tester) async {
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      await tester.tap(restartButton());
+      await transition(tester);
+
+      expect(backend.last('POST', '/api/player/play')?.body,
+          {'media_id': 2, 'resume': false});
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('« Recommencer » se choisit avec la flèche droite',
+        (tester) async {
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(focusedLabel(), fr.restart);
+      await unmount(tester);
+    });
+
+    testWidgets('au retour du lecteur, la fiche affiche la nouvelle position',
+        (tester) async {
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      await tester.tap(playButton());
+      await transition(tester);
+      final fetches = backend.calls('GET', '/api/media/{id}').length;
+
+      // Le cœur a enregistré 10 min avec l'état « stopped » envoyé au Retour.
+      backend.on(
+          'GET',
+          '/api/media/{id}',
+          (_) => (
+                200,
+                {
+                  ...detailFixture,
+                  'progress': {
+                    ...detailFixture['progress'] as Map,
+                    'resume_at_s': 600
+                  },
+                }
+              ));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await transition(tester);
+      await settle(tester); // réponse de la fiche relue
+
+      expect(link.statuses.last, 'stopped');
+      expect(backend.calls('GET', '/api/media/{id}').length, fetches + 1);
+      expect(inDialog(find.text(fr.resumeAt('10:00'))), findsOneWidget);
+      expect(focusedLabel(), fr.resumeAt('10 min'), reason: 'focus gardé');
+      await unmount(tester);
+    });
+
+    testWidgets('rien à reprendre : « Lecture » seul', (tester) async {
+      backend.on('GET', '/api/media/{id}',
+          (_) => (200, {...detailFixture, 'progress': null}));
+      await pumpLibrary(tester);
+      await openDetails(tester, 2);
+      expect(inDialog(find.text(fr.play)), findsOneWidget);
+      expect(restartButton(), findsNothing);
+      await unmount(tester);
+    });
   });
 
   testWidgets('refus du cœur : message dans la fiche, pas de lecteur',

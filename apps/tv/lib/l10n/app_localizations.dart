@@ -824,6 +824,18 @@ abstract class AppLocalizations {
   /// **'Impossible de lancer la lecture.'**
   String get playRequestError;
 
+  /// No description provided for @resumeAt.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre à {time}'**
+  String resumeAt(String time);
+
+  /// No description provided for @restart.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recommencer'**
+  String get restart;
+
   /// No description provided for @addFavorite.
   ///
   /// In fr, this message translates to:

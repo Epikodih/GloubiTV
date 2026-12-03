@@ -436,6 +436,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playRequestError => 'Could not start playback.';
 
   @override
+  String resumeAt(String time) {
+    return 'Resume at $time';
+  }
+
+  @override
+  String get restart => 'Start over';
+
+  @override
   String get addFavorite => 'Add to favorites';
 
   @override

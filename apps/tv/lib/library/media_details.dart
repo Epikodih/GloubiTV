@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../player/server_player.dart';
+import '../player/time_format.dart';
 import 'library_section.dart';
 import 'media_card.dart';
 import 'session_lists.dart';
@@ -54,8 +56,10 @@ Future<bool> showMediaDetails(
 }
 
 /// Demande la lecture de [media] au cœur, qui ouvre ensuite le lecteur.
+/// [resume] : reprendre où on s'était arrêté (sinon depuis le début).
 /// Lève [ApiException] si le cœur refuse (rien à lire, média masqué…).
-typedef MediaPlayCallback = Future<void> Function(Map<String, dynamic> media);
+typedef MediaPlayCallback = Future<void> Function(Map<String, dynamic> media,
+    {required bool resume});
 
 /// Contenu de la fiche : affiche, titre, infos (année, type, durée,
 /// classification, genres), résumé, puis les actions : Lecture, Favoris,
@@ -100,10 +104,29 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
   bool _busy = false;
   String? _message;
 
+  /// Fermeture du lecteur ouvert depuis la fiche : la position de reprise
+  /// a changé, on relit la fiche.
+  Listenable? _playerClosed;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final closed = PlaybackHost.closedOf(context);
+    if (closed == _playerClosed) return;
+    _playerClosed?.removeListener(_load);
+    _playerClosed = closed?..addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    _playerClosed?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -170,10 +193,19 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     }
   }
 
-  /// « Lecture » : le cœur lit le média (une série reprend au premier
-  /// épisode non vu, un album à sa première piste) et ouvre le lecteur
-  /// par-dessus la fiche. Un refus s'affiche dans la fiche.
-  Future<void> _play() async {
+  /// Position où reprendre, donnée par le cœur (`progress.resume_at_s`).
+  /// Rien (0 s, média fini, jamais lu) : « Lecture » part du début.
+  Duration? get _resumeAt {
+    final progress = _media['progress'];
+    final at = progress is Map ? progress['resume_at_s'] : null;
+    return at is num && at > 0 ? Duration(seconds: at.round()) : null;
+  }
+
+  /// « Lecture » / « Reprendre » : le cœur lit le média (une série reprend
+  /// au premier épisode non vu, un album à sa première piste) et ouvre le
+  /// lecteur par-dessus la fiche. [resume] faux : « Recommencer », depuis
+  /// le début. Un refus s'affiche dans la fiche.
+  Future<void> _play({bool resume = true}) async {
     final onPlay = widget.onPlay;
     if (onPlay == null) {
       setState(() => _message = AppLocalizations.of(context)!.playSoon);
@@ -185,7 +217,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       _message = null;
     });
     try {
-      await onPlay(_media);
+      await onPlay(_media, resume: resume);
     } catch (e) {
       if (!mounted) return;
       setState(() => _message = e is ApiException
@@ -220,6 +252,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     final missing = m['status'] == 'missing';
     final overview = m['overview'] as String?;
     final genres = [for (final g in (m['genres'] as List? ?? const [])) '$g'];
+    final resumeAt = missing ? null : _resumeAt;
 
     // Marges autour de la fiche, puis à l'intérieur (+ bordure).
     const outer = AppSpacing.lg;
@@ -314,19 +347,39 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     );
 
     // Barre d'actions, toujours visible en bas (hors de la partie qui
-    // défile) : Lecture, « + » (À regarder), cœur (favoris), puis le message.
-    final actions = Row(
+    // défile) : Lecture (ou Reprendre + Recommencer), « + » (À regarder),
+    // cœur (favoris), puis le message en dessous. Les boutons passent à la
+    // ligne si le texte est agrandi. Le bouton principal garde sa clé : il
+    // garde le focus quand la fiche complète arrive avec la reprise.
+    final buttons = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _ActionButton(
           key: const ValueKey('details-play'),
           icon: Icons.play_arrow_rounded,
-          text: l10n.play,
+          text: resumeAt == null
+              ? l10n.play
+              : l10n.resumeAt(formatPlaybackTime(resumeAt)),
+          // Lu « Reprendre à 5 min » plutôt que « 5 deux-points 12 ».
+          semanticLabel: resumeAt == null
+              ? null
+              : l10n.resumeAt(formatDuration(l10n, resumeAt.inSeconds)),
           primary: true,
           autofocus: true,
           enabled: !missing,
           onTap: _play,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        if (resumeAt != null)
+          _IconToggle(
+            key: const ValueKey('details-restart'),
+            icon: Icons.replay_rounded,
+            label: l10n.restart,
+            selected: false,
+            enabled: true,
+            onTap: () => _play(resume: false),
+          ),
         _IconToggle(
           key: const ValueKey('details-watchlist'),
           icon: _inWatchlist ? Icons.check_rounded : Icons.add_rounded,
@@ -335,7 +388,6 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           enabled: !_busy,
           onTap: () => _toggle('watchlist', 'in_watchlist'),
         ),
-        const SizedBox(width: AppSpacing.sm),
         _IconToggle(
           key: const ValueKey('details-favorite'),
           icon: _inFavorites
@@ -347,16 +399,21 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           enabled: !_busy,
           onTap: () => _toggle('favorite', 'in_favorites'),
         ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _message == null
-              ? const SizedBox.shrink()
-              : Text(_message!,
-                  key: const ValueKey('details-message'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.label.copyWith(color: AppColors.textMuted)),
-        ),
+      ],
+    );
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        buttons,
+        if (_message != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(_message!,
+              key: const ValueKey('details-message'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.label.copyWith(color: AppColors.textMuted)),
+        ],
       ],
     );
 
@@ -511,6 +568,7 @@ class _ActionButton extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.onTap,
+    this.semanticLabel,
     this.primary = false,
     this.enabled = true,
     this.autofocus = false,
@@ -518,6 +576,9 @@ class _ActionButton extends StatelessWidget {
 
   final IconData icon;
   final String text;
+
+  /// Lu par le lecteur d'écran à la place de [text] si présent.
+  final String? semanticLabel;
   final VoidCallback onTap;
   final bool primary;
   final bool enabled;
@@ -536,9 +597,10 @@ class _ActionButton extends StatelessWidget {
           autofocus: autofocus,
           borderRadius: 999,
           onTap: enabled ? onTap : null,
-          semanticLabel: text,
+          semanticLabel: semanticLabel ?? text,
+          // Pas d'`alignment` : le bouton prend la largeur de son texte, pas
+          // toute la ligne (il est dans un Wrap).
           child: Container(
-            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             decoration: BoxDecoration(
               color: fill,
@@ -551,10 +613,15 @@ class _ActionButton extends StatelessWidget {
                     size: scaler.scale(32),
                     color: primary ? AppColors.onPrimary : AppColors.text),
                 const SizedBox(width: AppSpacing.xs),
-                Text(text,
-                    style: AppText.label.copyWith(
-                        color: primary ? AppColors.onPrimary : AppColors.text,
-                        fontWeight: FontWeight.w700)),
+                // Fenêtre étroite : le texte est coupé, pas le bouton.
+                Flexible(
+                  child: Text(text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.label.copyWith(
+                          color: primary ? AppColors.onPrimary : AppColors.text,
+                          fontWeight: FontWeight.w700)),
+                ),
               ],
             ),
           ),

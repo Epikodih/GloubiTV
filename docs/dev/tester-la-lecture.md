@@ -15,6 +15,12 @@ n'est utile que pour l'appairage et les commandes : le script
 
 2. Rust et Flutter : `just setup` (voir [backend.md](backend.md)).
 
+L'app TV demande **macOS 12 ou plus**. Xcode 27 refuse les cibles plus
+anciennes ; le projet macOS (`apps/tv/macos`) fixe donc 12.0, et son
+`Podfile` aligne media_kit et FlutterMacOS sur cette cible. Le `Podfile` et
+l'intégration CocoaPods du projet Xcode sont suivis par git : un
+`just tv macos` ne doit plus laisser de fichiers modifiés dans `macos/`.
+
 ## Lancer
 
 Trois terminaux, à la racine du dépôt.
@@ -59,8 +65,9 @@ mkdir -p ~/epikodi-essai/Musique && say -o /tmp/essai.aiff "Essai de lecture Epi
 | Action | Résultat attendu |
 |---|---|
 | OK sur une affiche, puis « Lecture » | le lecteur s'ouvre par-dessus la fiche et lit le média |
-| Échap (Retour) pendant la lecture | retour sur la fiche, focus sur « Lecture » |
-| « Lecture » à nouveau sur le même film | la lecture reprend là où on s'était arrêté |
+| Échap (Retour) pendant la lecture | retour sur la fiche, focus sur « Reprendre à … » avec la position où on s'est arrêté |
+| « Reprendre à … » | la lecture reprend là où on s'était arrêté |
+| Flèche droite puis OK sur le bouton rond « Recommencer » | la lecture repart du début |
 | « Lecture » sur une série ou un album | le cœur choisit l'épisode / la piste et la lit |
 | Média indisponible (fichier supprimé, puis rescan) | « Lecture » désactivé, « Indisponible » annoncé |
 

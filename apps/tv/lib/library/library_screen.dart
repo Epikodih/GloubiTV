@@ -183,7 +183,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       api: widget.api,
       item: item,
       guestLists: _isGuest ? _guestLists : null,
-      onPlay: (media) => widget.api.play(media['id']),
+      onPlay: (media, {required resume}) =>
+          widget.api.play(media['id'], resume: resume),
     );
     if (changed && mounted && _section.list != null) {
       setState(() => _generation++);

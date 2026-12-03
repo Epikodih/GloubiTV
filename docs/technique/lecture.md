@@ -101,8 +101,8 @@ Sous macOS, l'app TV tourne hors du bac à sable d'Apple (`apps/tv/macos/Runner/
 
 ### Depuis la médiathèque
 
-- **OK sur une affiche** ouvre sa fiche ; **Lecture** envoie `POST /api/player/play` (`media_id`, `resume: true`). Le cœur répond, puis envoie `load` : le lecteur s'ouvre par-dessus la fiche.
-- **Retour** ferme le lecteur, libère le moteur et rend le focus à « Lecture » dans la fiche.
+- **OK sur une affiche** ouvre sa fiche ; **Lecture** (ou **Reprendre à …**, voir plus bas) envoie `POST /api/player/play` (`media_id`, `resume: true`). Le cœur répond, puis envoie `load` : le lecteur s'ouvre par-dessus la fiche.
+- **Retour** ferme le lecteur, libère le moteur et rend le focus au bouton principal de la fiche.
 - **Séries, albums** : le cœur lit toutes leurs feuilles (une série reprend au premier épisode non vu). Rien à lire : le message du cœur s'affiche dans la fiche.
 - **Média indisponible** (`status: "missing"`) : la carte l'annonce (« Elephants Dream, Indisponible ») et « Lecture » est désactivé dans la fiche.
 - Un moteur neuf est créé à chaque `load` (`engineFactory`, media_kit par défaut). Le style des sous-titres choisi est gardé pendant la session.
@@ -110,8 +110,23 @@ Sous macOS, l'app TV tourne hors du bac à sable d'Apple (`apps/tv/macos/Runner/
 ### Tests
 
 - `apps/tv/test/playback_host_test.dart` : chaque commande, remplacement du lecteur, états publiés (une fois chacun, toutes les 5 s, `stopped` au Retour), forme du rapport comparée à `fixtures/player/state_request.json`.
-- `apps/tv/test/library_playback_test.dart` : parcours fiche → Lecture → lecteur → Retour, refus du cœur, média indisponible.
+- `apps/tv/test/library_playback_test.dart` : parcours fiche → Lecture → lecteur → Retour, Reprendre / Recommencer, fiche relue au retour, refus du cœur, média indisponible.
 
 ## Reprise de lecture
 
-Le cœur calcule la position de reprise du profil et l'envoie dans `load` (`start_s`) ; `MediaKitEngine` attend que la durée du fichier soit connue, va à cette position, puis lance la lecture. Le cœur enregistre la position à partir des états publiés (toutes les 10 s, et à la pause, à l'arrêt et à la fin). Reste à afficher « Reprendre / Recommencer » dans la fiche (#24).
+Le cœur calcule la position de reprise du profil et l'envoie dans `load` (`start_s`) ; `MediaKitEngine` attend que la durée du fichier soit connue, va à cette position, puis lance la lecture. Le cœur enregistre la position à partir des états publiés (toutes les 10 s, et à la pause, à l'arrêt et à la fin).
+
+### Dans la fiche média (#24)
+
+La fiche lit `progress.resume_at_s` dans `GET /api/media/{id}`. Le cœur y met 0 quand il n'y a rien à reprendre : jamais lu, moins de quelques secondes vues, ou média presque fini (il repartira du début).
+
+| `resume_at_s` | Boutons | Requête |
+|---|---|---|
+| 0 ou absent | **Lecture** | `resume: true` (le cœur part du début) |
+| > 0 | **Reprendre à 5:12** (focus) puis le bouton rond **Recommencer** | `resume: true` / `resume: false` |
+
+- Le bouton principal garde la même clé (`details-play`) : il garde le focus quand la fiche complète arrive après l'ouverture.
+- **Recommencer** est un bouton rond comme « + » et le cœur : son nom s'affiche en bulle quand il a le focus et il est lu par le lecteur d'écran. Flèche droite depuis « Reprendre » pour l'atteindre.
+- Le lecteur d'écran lit « Reprendre à 5 min » (et non « 5 deux-points 12 »).
+- Les boutons passent à la ligne si le texte est agrandi ; le texte d'un bouton trop long est coupé, jamais le bouton.
+- **Au retour du lecteur**, la fiche relit `GET /api/media/{id}` pour afficher la nouvelle position. `PlaybackHost.closedOf(context)` prévient à chaque fermeture du lecteur, une fois l'état `stopped` reçu par le cœur : la position relue est donc à jour.

@@ -111,7 +111,8 @@ void main() {
           findsOneWidget);
 
       // Lecture a le focus ; les listes reflètent la fiche du serveur.
-      expect(focusedLabel(), fr.play);
+      // Sintel a une position enregistrée : « Reprendre » (#24).
+      expect(focusedLabel(), fr.resumeAt('5 min'));
       expect(actionLabel(tester, 'favorite'), fr.addFavorite);
       expect(actionLabel(tester, 'watchlist'), fr.inWatchlist);
     });
@@ -336,11 +337,16 @@ void main() {
       expect(musicCard.height, lessThan(movieCard.height));
     });
 
-    testWidgets('Lecture, « + » et cœur : même hauteur, sur une ligne',
-        (tester) async {
+    testWidgets(
+        'Reprendre, Recommencer, « + » et cœur : même hauteur, '
+        'sur une ligne', (tester) async {
       await pumpLibrary(tester);
       await openSintel(tester);
       final play = tester.getRect(action('play'));
+      final restart = tester.getRect(action('restart'));
+      expect(restart.height, closeTo(play.height, 0.5));
+      expect(restart.width, closeTo(restart.height, 0.5), reason: 'rond');
+      expect(restart.center.dy, closeTo(play.center.dy, 0.5));
       final plus = tester.getRect(action('watchlist'));
       final heart = tester.getRect(action('favorite'));
       expect(plus.height, closeTo(play.height, 0.5));
@@ -367,7 +373,7 @@ void main() {
       await settle(tester);
       await tester.pumpAndSettle();
       final card = tester.getRect(dialog());
-      for (final a in ['play', 'watchlist', 'favorite']) {
+      for (final a in ['play', 'restart', 'watchlist', 'favorite']) {
         final r = tester.getRect(action(a));
         expect(card.contains(r.topLeft) && card.contains(r.bottomRight), isTrue,
             reason: a);

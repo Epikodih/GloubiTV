@@ -205,11 +205,12 @@ class PlayerReporter {
   }
 
   /// Le lecteur se ferme depuis la TV (Retour) : dernier état `stopped`,
-  /// avec la position, pour que le cœur enregistre la reprise.
-  void stop(PlaybackState last) {
+  /// avec la position, pour que le cœur enregistre la reprise. Se termine
+  /// quand le cœur a reçu cet état.
+  Future<void> stop(PlaybackState last) async {
     if (!_attached) return;
     detach();
-    send(playerReportOf(last, status: 'stopped'));
+    await send(playerReportOf(last, status: 'stopped'));
   }
 }
 
@@ -235,8 +236,29 @@ class PlaybackHost extends StatefulWidget {
 
   final Widget child;
 
+  /// Prévient à chaque fermeture du lecteur, une fois la position envoyée
+  /// au cœur : un écran peut alors relire la reprise (fiche média). Absent
+  /// hors d'un [PlaybackHost].
+  static Listenable? closedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PlaybackScope>()?.closed;
+
   @override
   State<PlaybackHost> createState() => _PlaybackHostState();
+}
+
+/// Donne accès à [PlaybackHost.closedOf] sous l'hôte.
+class _PlaybackScope extends InheritedWidget {
+  const _PlaybackScope({required this.closed, required super.child});
+
+  final Listenable closed;
+
+  @override
+  bool updateShouldNotify(_PlaybackScope old) => closed != old.closed;
+}
+
+/// Signal sans valeur : « le lecteur vient de se fermer ».
+class _Pulse extends ChangeNotifier {
+  void fire() => notifyListeners();
 }
 
 /// Lecteur ouvert : son moteur, sa page et ce qui publie son état.
@@ -252,6 +274,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
   late final PlayerLink _link = widget.linkFactory();
   StreamSubscription<Map<String, dynamic>>? _subscription;
   _Session? _session;
+  final _closed = _Pulse();
 
   // Apparence des sous-titres gardée d'une lecture à l'autre (session).
   SubtitleStyle _subtitleStyle = const SubtitleStyle();
@@ -267,6 +290,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
     _subscription?.cancel();
     _session?.reporter.detach();
     _link.close();
+    _closed.dispose();
     super.dispose();
   }
 
@@ -355,7 +379,9 @@ class _PlaybackHostState extends State<PlaybackHost> {
         subtitleStyle: _subtitleStyle,
         onSubtitleStyleChanged: (s) => _subtitleStyle = s,
         onClosing: (last) {
-          reporter.stop(last);
+          reporter.stop(last).whenComplete(() {
+            if (mounted) _closed.fire();
+          });
           if (_session?.route == route) _session = null;
         },
       ),
@@ -387,5 +413,6 @@ class _PlaybackHostState extends State<PlaybackHost> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) =>
+      _PlaybackScope(closed: _closed, child: widget.child);
 }
