@@ -15,6 +15,12 @@ n'est utile que pour l'appairage et les commandes : le script
 
 2. Rust et Flutter : `just setup` (voir [backend.md](backend.md)).
 
+L'app TV demande **macOS 12 ou plus**. Xcode 27 refuse les cibles plus
+anciennes ; le projet macOS (`apps/tv/macos`) fixe donc 12.0, et son
+`Podfile` aligne media_kit et FlutterMacOS sur cette cible. Le `Podfile` et
+l'intégration CocoaPods du projet Xcode sont suivis par git : un
+`just tv macos` ne doit plus laisser de fichiers modifiés dans `macos/`.
+
 ## Lancer
 
 Trois terminaux, à la racine du dépôt.
