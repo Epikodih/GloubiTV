@@ -6,7 +6,7 @@ use epikodi_domain::playback::WatchProgress;
 use epikodi_domain::ports::ProgressRepo;
 use epikodi_domain::{DomainResult, Id};
 
-use super::media::{row as media_row, visible, COLS, FROM};
+use super::media::{listed, row as media_row, COLS, FROM};
 use super::{db_err, iso_opt, Store};
 
 fn row(r: &Row, offset: usize) -> rusqlite::Result<WatchProgress> {
@@ -81,7 +81,7 @@ impl ProgressRepo for Store {
                  {FROM} JOIN watch_progress w ON w.media_id = m.id
                  WHERE w.user_id = ?1 AND w.is_watched = 0 AND w.position_s > 0 AND {}
                  ORDER BY w.last_played_at DESC LIMIT ?2",
-                visible(vis)
+                listed(vis)
             ))
             .map_err(db_err)?;
         let rows = st

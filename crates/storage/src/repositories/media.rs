@@ -64,6 +64,13 @@ pub(crate) fn visible(vis: Visibility) -> String {
     }
 }
 
+/// Filtre des listes : visible pour le profil et fichier disponible (un
+/// média disparu, ou un conteneur dont tout a disparu, n'est pas listé ; sa
+/// fiche reste accessible par son identifiant).
+pub(crate) fn listed(vis: Visibility) -> String {
+    format!("m.status = 'available' AND {}", visible(vis))
+}
+
 const PARENT_ORDER: &str = "m.sort_number IS NULL, m.sort_number, m.title COLLATE TITLE, m.id";
 const TITLE_ORDER: &str = "m.title COLLATE TITLE, m.id";
 
@@ -127,7 +134,7 @@ impl MediaRepo for Store {
     }
 
     fn list_media(&self, q: &MediaQuery, vis: Visibility) -> DomainResult<MediaPage> {
-        let mut wh = vec![visible(vis)];
+        let mut wh = vec![listed(vis)];
         let mut args: Vec<Value> = Vec::new();
 
         match q.parent_id {
@@ -220,7 +227,7 @@ impl MediaRepo for Store {
         self.query_media(
             &format!(
                 "SELECT {COLS} {FROM} WHERE m.parent_id = ? AND {} ORDER BY {PARENT_ORDER}",
-                visible(vis)
+                listed(vis)
             ),
             &[Value::Integer(parent_id)],
         )
@@ -238,9 +245,9 @@ impl MediaRepo for Store {
     fn recently_added(&self, vis: Visibility, limit: u32) -> DomainResult<Vec<Media>> {
         self.query_media(
             &format!(
-                "SELECT {COLS} {FROM} WHERE m.parent_id IS NULL AND m.status = 'available' AND {} \
+                "SELECT {COLS} {FROM} WHERE m.parent_id IS NULL AND {} \
                  ORDER BY m.added_at DESC, m.id DESC LIMIT ?",
-                visible(vis)
+                listed(vis)
             ),
             &[Value::Integer(limit.into())],
         )
@@ -253,7 +260,7 @@ impl MediaRepo for Store {
                 "SELECT j.value, COUNT(*) {FROM} JOIN media_details d ON d.media_id = m.id, \
                  json_each(d.details, '$.genres') j \
                  WHERE m.parent_id IS NULL AND {} GROUP BY j.value ORDER BY j.value COLLATE TITLE",
-                visible(vis)
+                listed(vis)
             ))
             .map_err(db_err)?;
         let rows = st
@@ -270,7 +277,7 @@ impl MediaRepo for Store {
             .prepare(&format!(
                 "SELECT m.year, COUNT(*) {FROM} WHERE m.year IS NOT NULL AND m.parent_id IS NULL \
                  AND {} GROUP BY m.year ORDER BY m.year DESC",
-                visible(vis)
+                listed(vis)
             ))
             .map_err(db_err)?;
         let rows = st

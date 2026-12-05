@@ -65,6 +65,8 @@ pub struct LibraryConfig {
     pub themes_dir: Option<PathBuf>,
     /// Catalogue local d'extensions installables.
     pub extensions_catalog: Option<PathBuf>,
+    /// Scanner toutes les sources au démarrage du serveur.
+    pub scan_on_start: bool,
 }
 
 impl Default for LibraryConfig {
@@ -72,6 +74,7 @@ impl Default for LibraryConfig {
         Self {
             themes_dir: Some(PathBuf::from("themes")),
             extensions_catalog: Some(PathBuf::from("extensions")),
+            scan_on_start: true,
         }
     }
 }

@@ -4,6 +4,7 @@
 //! (SQLite en WAL : l'API continue de répondre pendant ce temps).
 
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::State;
@@ -13,13 +14,14 @@ use serde::Deserialize;
 
 use epikodi_domain::ports::{ImageCache, LibraryRepo, NewSource, SourceRepo};
 use epikodi_domain::protocol::{
-    CreateSourceRequest, DiscoveredSourceView, DiscoveredSources, Event, ScanSourcesRequest,
-    ScanSourcesResponse, ScanStatus, ScanningSource, SourceList, SourceView, UpdateSourceRequest,
+    CreateSourceRequest, DiscoveredSourceView, DiscoveredSources, Event, ScanPhaseView,
+    ScanSourcesRequest, ScanSourcesResponse, ScanStatus, ScanningSource, SourceList, SourceView,
+    UpdateSourceRequest,
 };
 use epikodi_domain::source::{check_source_uri, Protocol, Source, SourceStatus};
 use epikodi_domain::Id;
 use epikodi_library::enrichment::Enricher;
-use epikodi_library::scanner::Scanner;
+use epikodi_library::scanner::{ScanControl, ScanPhase, Scanner};
 
 use crate::auth::Ctx;
 use crate::error::{ApiError, ApiResult};
@@ -95,7 +97,7 @@ pub async fn create(
     };
     let source = state.db(move |s| Ok(s.create_source(&new)?)).await?;
     tracing::info!(source = source.id, uri = %source.uri, "source ajoutée");
-    request_scan(&state, Some(source.id));
+    request_scan(&state, Some(vec![source.id]));
     Ok((StatusCode::CREATED, Json(views::source_view(&source))))
 }
 
@@ -157,12 +159,8 @@ pub async fn scan_sources(
         }
         out
     };
-    // Un seul dossier : scan ciblé ; sinon tous (le scanner ne sait faire
-    // qu'une source ou toutes).
-    let target = match targets.as_slice() {
-        [one] => Some(one.id),
-        _ => None,
-    };
+    // Exactement les dossiers demandés ; sans liste, tous.
+    let target = (!req.uris.is_empty()).then(|| targets.iter().map(|s| s.id).collect());
     if !targets.is_empty() {
         request_scan(&state, target);
     }
@@ -266,7 +264,7 @@ pub async fn scan_one(
     state
         .db(move |s| s.get_source(id)?.ok_or_else(source_not_found))
         .await?;
-    let status = start_scan(&state, Some(id), q.dir)?;
+    let status = start_scan(&state, Some(vec![id]), q.dir)?;
     Ok((StatusCode::ACCEPTED, Json(status)))
 }
 
@@ -280,18 +278,53 @@ pub async fn scan_all(
     Ok((StatusCode::ACCEPTED, Json(status)))
 }
 
-/// `GET /api/library/scan` : état du dernier scan.
+/// `GET /api/library/scan` : état du scan en cours (avec sa progression)
+/// ou bilan du dernier.
 pub async fn scan_status(ctx: Ctx, State(state): State<AppState>) -> ApiResult<Json<ScanStatus>> {
     ctx.profile()?;
-    Ok(Json(lock(&state.scan).clone()))
+    Ok(Json(scan_snapshot(&state)))
 }
 
-/// Lance un scan en tâche de fond (erreur si un scan tourne déjà).
+/// `DELETE /api/library/scan` (204) : arrête le scan en cours, entre deux
+/// fichiers (ce qui est déjà rangé le reste ; rien n'est marqué disparu par
+/// un scan interrompu avant la fin de son listage). Sans scan, ne fait rien.
+pub async fn cancel_scan(ctx: Ctx, State(state): State<AppState>) -> ApiResult<StatusCode> {
+    ctx.settings()?;
+    state.scan_pending.store(false, Ordering::SeqCst);
+    if let Some(c) = lock(&state.scan_control).as_ref() {
+        c.cancel();
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Bilan courant : l'état enregistré, complété par la progression en direct.
+pub fn scan_snapshot(state: &AppState) -> ScanStatus {
+    let mut s = lock(&state.scan).clone();
+    if let Some(c) = lock(&state.scan_control).as_ref() {
+        fill_progress(&mut s, c);
+    }
+    s
+}
+
+fn fill_progress(s: &mut ScanStatus, c: &ScanControl) {
+    s.phase = s.running.then(|| match c.phase() {
+        ScanPhase::Listing => ScanPhaseView::Listing,
+        ScanPhase::Processing => ScanPhaseView::Processing,
+        ScanPhase::Enriching => ScanPhaseView::Enriching,
+    });
+    s.found = c.list.files.load(Ordering::Relaxed);
+    s.total = c.total.load(Ordering::Relaxed);
+    s.processed = c.processed.load(Ordering::Relaxed);
+}
+
+/// Lance un scan en tâche de fond (erreur si un scan tourne déjà) : les
+/// sources `targets` (toutes si `None`), ou un seul dossier (`dir`).
 pub fn start_scan(
     state: &AppState,
-    source_id: Option<Id>,
+    targets: Option<Vec<Id>>,
     dir: Option<String>,
 ) -> ApiResult<ScanStatus> {
+    let control = Arc::new(ScanControl::default());
     let status = {
         let mut scan = lock(&state.scan);
         if scan.running {
@@ -299,12 +332,36 @@ pub fn start_scan(
         }
         *scan = ScanStatus {
             running: true,
-            source_id,
+            source_id: match targets.as_deref() {
+                Some([one]) => Some(*one),
+                _ => None,
+            },
             started_at: Some(state.now_iso()),
+            phase: Some(ScanPhaseView::Listing),
             ..Default::default()
         };
+        *lock(&state.scan_control) = Some(Arc::clone(&control));
         scan.clone()
     };
+
+    // Progression poussée aux apps, au plus une fois par seconde.
+    let ticker = state.clone();
+    let this_scan = Arc::clone(&control);
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(SCAN_PROGRESS_EVERY);
+        every.tick().await;
+        loop {
+            every.tick().await;
+            let current = lock(&ticker.scan_control)
+                .as_ref()
+                .is_some_and(|c| Arc::ptr_eq(c, &this_scan));
+            if !current {
+                break; // ce scan est fini (un autre a pu commencer)
+            }
+            ticker.emit(Event::LibraryScanProgress(scan_snapshot(&ticker)));
+        }
+    });
+
     let st = state.clone();
     let rt = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
@@ -312,7 +369,7 @@ pub fn start_scan(
         // Même si le scan panique, l'état repasse « terminé » (sinon plus
         // aucun scan ne serait possible jusqu'au redémarrage).
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_scan(&st, source_id, dir.as_deref())
+            run_scan(&st, targets.as_deref(), dir.as_deref(), &control)
         }))
         .unwrap_or_else(|_| {
             Err(ApiError::internal(
@@ -322,17 +379,20 @@ pub fn start_scan(
         let snapshot = {
             let mut scan = lock(&st.scan);
             if let Err(e) = result {
-                scan.errors.push(e.message);
+                scan.push_error(e.message);
             }
             scan.running = false;
+            fill_progress(&mut scan, &control);
+            scan.current_source = None;
+            scan.cancelled = control.cancelled();
             scan.finished_at = Some(st.now_iso());
             scan.duration_ms = Some(started.elapsed().as_millis() as u64);
+            *lock(&st.scan_control) = None;
             scan.clone()
         };
         tracing::info!(?snapshot, "scan terminé");
         st.emit(Event::LibraryUpdated(snapshot));
-        if st.scan_pending.swap(false, Ordering::SeqCst) {
-            let rt = rt.clone();
+        if st.scan_pending.swap(false, Ordering::SeqCst) && !control.cancelled() {
             let again = st.clone();
             rt.spawn(async move { request_scan(&again, None) });
         }
@@ -340,10 +400,13 @@ pub fn start_scan(
     Ok(status)
 }
 
-/// Lance un scan, ou le programme pour la fin du scan en cours : une
-/// demande n'est jamais perdue.
-pub fn request_scan(state: &AppState, source_id: Option<Id>) {
-    if start_scan(state, source_id, None).is_err() {
+/// Intervalle des événements `library.scan_progress`.
+const SCAN_PROGRESS_EVERY: Duration = Duration::from_secs(1);
+
+/// Lance un scan, ou le programme pour la fin du scan en cours (toutes les
+/// sources) : une demande n'est jamais perdue.
+pub fn request_scan(state: &AppState, targets: Option<Vec<Id>>) {
+    if start_scan(state, targets, None).is_err() {
         state.scan_pending.store(true, Ordering::SeqCst);
         // le scan a pu se terminer entre-temps : on réessaie une fois
         if !lock(&state.scan).running && state.scan_pending.swap(false, Ordering::SeqCst) {
@@ -352,13 +415,25 @@ pub fn request_scan(state: &AppState, source_id: Option<Id>) {
     }
 }
 
-fn run_scan(state: &AppState, source_id: Option<Id>, dir: Option<&str>) -> ApiResult<()> {
+fn run_scan(
+    state: &AppState,
+    targets: Option<&[Id]>,
+    dir: Option<&str>,
+    control: &ScanControl,
+) -> ApiResult<()> {
     let store = state.open_background_store()?;
-    let sources: Vec<Source> = match source_id {
-        Some(id) => vec![store.get_source(id)?.ok_or_else(source_not_found)?],
+    let sources: Vec<Source> = match targets {
+        Some(ids) => ids
+            .iter()
+            .map(|id| store.get_source(*id)?.ok_or_else(source_not_found))
+            .collect::<ApiResult<_>>()?,
         None => store.list_sources()?,
     };
     for src in sources {
+        if control.cancelled() {
+            break;
+        }
+        lock(&state.scan).current_source = Some(src.name.clone());
         // Identifiants illisibles (clé `secret.key` changée...) : la source
         // est signalée en erreur, pas scannée sans identifiants en silence.
         let creds = match store.source_credentials(src.id) {
@@ -370,8 +445,7 @@ fn run_scan(state: &AppState, source_id: Option<Id>, dir: Option<&str>) -> ApiRe
                     status: SourceStatus::Error,
                 });
                 lock(&state.scan)
-                    .errors
-                    .push(format!("{} : identifiants illisibles ({e})", src.name));
+                    .push_error(format!("{} : identifiants illisibles ({e})", src.name));
                 continue;
             }
         };
@@ -383,11 +457,11 @@ fn run_scan(state: &AppState, source_id: Option<Id>, dir: Option<&str>) -> ApiRe
                     source_id: src.id,
                     status: SourceStatus::Error,
                 });
-                lock(&state.scan).errors.push(format!("{} : {e}", src.name));
+                lock(&state.scan).push_error(format!("{} : {e}", src.name));
                 continue;
             }
         };
-        let scanner = Scanner::new(&store, file_source.as_ref(), src.id);
+        let scanner = Scanner::new(&store, file_source.as_ref(), src.id).with_control(control);
         let report = match dir {
             Some(d) => scanner.scan_dir(d)?,
             None => scanner.scan()?,
@@ -400,29 +474,38 @@ fn run_scan(state: &AppState, source_id: Option<Id>, dir: Option<&str>) -> ApiRe
         } else {
             SourceStatus::Online
         };
-        state.emit(Event::SourceStatus {
-            source_id: src.id,
-            status,
-        });
+        if !report.cancelled {
+            state.emit(Event::SourceStatus {
+                source_id: src.id,
+                status,
+            });
+        }
         let mut scan = lock(&state.scan);
         scan.added += report.added;
         scan.updated += report.updated;
         scan.moved += report.moved;
         scan.missing += report.missing;
         scan.unchanged += report.unchanged;
-        scan.errors.extend(report.errors);
+        scan.skipped += report.skipped;
+        scan.purged += report.purged;
+        for e in report.errors {
+            scan.push_error(format!("{} : {e}", src.name));
+        }
         if let Some(e) = report.source_error {
-            scan.errors.push(format!("{} : {e}", src.name));
+            scan.push_error(format!("{} : {e}", src.name));
         }
     }
+    lock(&state.scan).current_source = None;
     // Enrichissement : hors connexion, on s'arrête sans erreur.
-    if !state.providers.is_empty() {
+    if !state.providers.is_empty() && !control.cancelled() {
+        control.set_phase(ScanPhase::Enriching);
         let images: &dyn ImageCache = state.images.as_ref();
-        match Enricher::new(&store, &state.providers, images).enrich_unmatched(500) {
+        match Enricher::new(&store, &state.providers, images)
+            .with_cancel(&control.list.cancel)
+            .enrich_unmatched(500)
+        {
             Ok(r) => lock(&state.scan).enriched = r.enriched,
-            Err(e) => lock(&state.scan)
-                .errors
-                .push(format!("enrichissement : {e}")),
+            Err(e) => lock(&state.scan).push_error(format!("enrichissement : {e}")),
         }
     }
     Ok(())

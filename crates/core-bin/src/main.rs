@@ -77,6 +77,12 @@ async fn main() {
         }
     }
 
+    // Médiathèque à jour : fichiers ajoutés, déplacés ou retirés pendant
+    // que le serveur était arrêté (en tâche de fond, l'API répond déjà).
+    if config.library.scan_on_start {
+        epikodi_api::http::sources::request_scan(&state, None);
+    }
+
     // 3. Annonce mDNS (la télécommande trouve le serveur toute seule).
     let _announcement = match (&host, config.server.mdns) {
         (Some(ip), true) => match mdns::announce(&config.server.name, ip, config.server.port) {
