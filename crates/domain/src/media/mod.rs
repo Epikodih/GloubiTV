@@ -98,7 +98,13 @@ impl FromStr for MediaKind {
 }
 
 /// Vérifie qu'un média de type `kind` peut être rangé sous `parent`.
+///
+/// Exception : un morceau sans album (fichier isolé, non numéroté) peut être
+/// rangé directement sous son artiste, ou au premier niveau.
 pub fn check_hierarchy(kind: MediaKind, parent: Option<MediaKind>) -> DomainResult<()> {
+    if kind == MediaKind::Track && matches!(parent, None | Some(MediaKind::Artist)) {
+        return Ok(());
+    }
     match (kind.expected_parent(), parent) {
         (None, None) => Ok(()),
         (Some(expected), Some(actual)) if expected == actual => Ok(()),
@@ -381,7 +387,10 @@ mod tests {
         assert!(check_hierarchy(MediaKind::Episode, Some(MediaKind::Series)).is_err());
         assert!(check_hierarchy(MediaKind::Episode, None).is_err());
         assert!(check_hierarchy(MediaKind::Movie, Some(MediaKind::Series)).is_err());
-        assert!(check_hierarchy(MediaKind::Track, Some(MediaKind::Artist)).is_err());
+        assert!(check_hierarchy(MediaKind::Track, Some(MediaKind::Season)).is_err());
+        // morceau isolé : sous l'artiste ou au premier niveau
+        assert!(check_hierarchy(MediaKind::Track, Some(MediaKind::Artist)).is_ok());
+        assert!(check_hierarchy(MediaKind::Track, None).is_ok());
     }
 
     #[test]

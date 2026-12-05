@@ -745,6 +745,35 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/library/scan",
+      "auth": "bearer + profil choisi",
+      "status": 200,
+      "response": "library/scan_status.json",
+      "errors": [
+        {
+          "status": 401,
+          "code": "unauthorized"
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/library/scan",
+      "auth": "bearer + compte non restreint",
+      "status": 204,
+      "errors": [
+        {
+          "status": 401,
+          "code": "unauthorized"
+        },
+        {
+          "status": 403,
+          "code": "settings_forbidden"
+        }
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/sources/{id}",
       "auth": "bearer + compte non restreint",

@@ -5,7 +5,7 @@ use epikodi_domain::parental::Visibility;
 use epikodi_domain::ports::FavoriteRepo;
 use epikodi_domain::{DomainResult, Id};
 
-use super::media::{row, visible, COLS, FROM};
+use super::media::{listed, row, COLS, FROM};
 use super::{db_err, Store};
 
 impl FavoriteRepo for Store {
@@ -45,7 +45,7 @@ impl FavoriteRepo for Store {
             .prepare(&format!(
                 "SELECT {COLS} {FROM} JOIN favorite f ON f.media_id = m.id
                  WHERE f.user_id = ?1 AND {} ORDER BY m.title COLLATE TITLE",
-                visible(vis)
+                listed(vis)
             ))
             .map_err(db_err)?;
         let rows = st.query_map([user_id], row).map_err(db_err)?;

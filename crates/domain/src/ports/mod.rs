@@ -24,6 +24,8 @@ use crate::queue::{QueueItem, QueueMode, RepeatMode};
 use crate::source::{AudioTags, Credentials, FileEntry, Protocol, Source, SourceStatus};
 use crate::{DomainResult, Id};
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
 // ------------------------------------------------------------------ profils
 
 pub trait ProfileRepo {
@@ -87,7 +89,17 @@ pub trait LibraryRepo {
     /// Met à jour les infos de fichier (uri, taille, date, empreinte,
     /// dossier, statut `available`).
     fn update_file(&self, id: Id, m: &NewMedia) -> DomainResult<()>;
+    /// Passer `missing` note la date (point de départ de la purge).
     fn set_media_status(&self, id: Id, status: MediaStatus) -> DomainResult<()>;
+    /// Range autrement un média reconnu à nouveau (fichier déplacé ou
+    /// renommé) : type, parent, titre, année, numéro, statut de reconnaissance.
+    fn relink_media(&self, id: Id, m: &NewMedia) -> DomainResult<()>;
+    /// Après un scan : supprime les conteneurs vides (série, saison, artiste,
+    /// album) et cache (`missing`) ceux dont plus aucun enfant n'est disponible.
+    fn refresh_containers(&self) -> DomainResult<()>;
+    /// Supprime les médias `missing` depuis avant `before` (ISO 8601) ;
+    /// renvoie leur nombre.
+    fn purge_missing(&self, source_id: Id, before: &str) -> DomainResult<u64>;
     /// Conteneur existant (série, saison, artiste, album, podcast) par titre
     /// (sans tenir compte de la casse) et parent.
     fn find_container(
@@ -233,18 +245,58 @@ pub enum SourceError {
     Timeout,
     #[error("protocole non pris en charge : {0}")]
     Unsupported(String),
+    /// Scan annulé par l'utilisateur pendant le listage.
+    #[error("scan annulé")]
+    Cancelled,
+}
+
+/// Résultat d'un listage.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Listing {
+    pub files: Vec<FileEntry>,
+    /// URI des sous-dossiers illisibles : leurs fichiers ne sont pas vus,
+    /// mais ils ne doivent pas être marqués disparus.
+    pub unreadable: Vec<String>,
+}
+
+impl From<Vec<FileEntry>> for Listing {
+    fn from(files: Vec<FileEntry>) -> Self {
+        Self {
+            files,
+            unreadable: Vec::new(),
+        }
+    }
+}
+
+/// Suivi d'un listage en cours, partagé entre threads : ce qui a été vu
+/// (progression, et preuve qu'un partage lent avance encore) et la demande
+/// d'annulation.
+#[derive(Debug, Default)]
+pub struct ListControl {
+    pub files: AtomicU64,
+    pub dirs: AtomicU64,
+    pub cancel: AtomicBool,
+}
+
+impl ListControl {
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// Activité totale (fichiers + dossiers vus).
+    pub fn activity(&self) -> u64 {
+        self.files.load(Ordering::Relaxed) + self.dirs.load(Ordering::Relaxed)
+    }
 }
 
 pub trait FileSource: Send + Sync {
     /// Tous les fichiers de médias de la source.
-    fn list(&self) -> Result<Vec<FileEntry>, SourceError>;
-    /// Fichiers d'un seul dossier (scan ciblé).
-    fn list_dir(&self, dir_uri: &str) -> Result<Vec<FileEntry>, SourceError> {
-        Ok(self
-            .list()?
-            .into_iter()
-            .filter(|e| e.parent_dir == dir_uri)
-            .collect())
+    fn list(&self, ctl: &ListControl) -> Result<Listing, SourceError>;
+    /// Fichiers d'un seul dossier, sans ses sous-dossiers (scan ciblé).
+    fn list_dir(&self, dir_uri: &str, ctl: &ListControl) -> Result<Listing, SourceError> {
+        let mut l = self.list(ctl)?;
+        l.files.retain(|e| e.parent_dir == dir_uri);
+        Ok(l)
     }
     /// Tags audio, si le fichier en a.
     fn audio_tags(&self, _entry: &FileEntry) -> Option<AudioTags> {

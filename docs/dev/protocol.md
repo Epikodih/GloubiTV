@@ -107,14 +107,53 @@ PIN : 5 essais puis verrouillage 60 s (`429 pin_locked`, `details.retry_after_s`
 | `DELETE /api/sources/{id}` | adulte | supprime la source et ses médias |
 | `GET /api/sources/discover` | adulte | partages SMB annoncés en mDNS |
 | `POST /api/sources/{id}/scan?dir=` | adulte | `202` ; `dir` = scan ciblé d'un dossier |
-| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` ; réponse `{"scanning": [...]}` |
+| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` : exactement ces dossiers (sans corps : tous) ; réponse `{"scanning": [...]}` |
 | `POST /api/library/scan` | adulte | `202`, toutes les sources ; `409 scan_in_progress` |
-| `GET /api/library/scan` | profil | bilan du dernier scan (ajoutés, modifiés, déplacés, disparus, enrichis, erreurs, durée) |
+| `GET /api/library/scan` | profil | `library/scan_status.json` : scan en cours (`phase`, `current_source`, `found`, `processed`/`total`) ou bilan du dernier (ajoutés, modifiés, déplacés, disparus, ignorés, purgés, enrichis, erreurs, durée) |
+| `DELETE /api/library/scan` | adulte | `204` : arrête le scan en cours entre deux fichiers (`cancelled: true` dans le bilan) |
 
-Le scan est incrémental : un fichier inchangé n'est pas réécrit, un fichier
-disparu reste en base (`status: missing`), un fichier déplacé garde son
-identifiant (favoris et progression conservés). Une source injoignable passe
-`offline` sans rien marquer disparu.
+Un scan de toutes les sources est lancé au démarrage du serveur
+(`[library] scan_on_start = false` pour s'en passer).
+
+### Règles du scan
+
+Le scan est toujours incrémental :
+
+- **Inchangé** (même taille, même date) : rien n'est réécrit.
+- **Modifié** : infos de fichier et tags relus, fichier reconnu à nouveau.
+- **Disparu** : gardé en base (`status: missing`), plus listé, puis supprimé
+  après 30 jours d'absence (au scan complet suivant). Une série, saison,
+  artiste ou album dont plus rien n'est disponible est caché aussi ; un
+  conteneur sans aucun enfant est supprimé.
+- **Déplacé ou renommé** : retrouvé par son empreinte (taille + début du
+  fichier), il garde son identifiant (favoris et progression conservés) et
+  change de série, de saison ou d'album si son nouveau chemin le dit — sauf
+  s'il a été corrigé à la main.
+- **Sous-dossier illisible** : signalé dans `errors`, son contenu n'est pas
+  marqué disparu. **Source injoignable** : elle passe `offline` sans rien
+  marquer disparu. Un partage lent n'est coupé qu'après 2 minutes sans
+  aucun nouveau fichier ni dossier.
+
+### Reconnaissance des noms
+
+- **Épisodes** : `S01E06`, `S01 E06`, `S01.Ep06`, `S01 - E06`, `1x06`,
+  `Saison 1 Episode 6`, dossier `Saison 1/` + `Episode 6` ou `E06`,
+  `Episode 6` seul (saison 1), animés `[Groupe] Titre - 12`, dossier
+  `Specials` = saison 0. La série vient du nom du fichier, sinon du dossier.
+- **Films** : titre et année, nettoyés des mots techniques (`1080p`,
+  `x264`, `MULTI`...) ; si le fichier n'a pas d'année, celle du dossier
+  `Titre (2019)/`. Bonus, extraits et bandes-annonces sont ignorés.
+- **Musique** : les tags du fichier d'abord. Les morceaux d'un même dossier
+  (disques compris) qui portent le même album dans leurs tags forment un
+  seul album, rangé sous l'artiste de l'album (tag « Album Artist »), sinon
+  l'artiste commun à tous les morceaux (sans les « feat. »), sinon
+  « Artistes variés » (compilation). Sans tag d'album, un dossier
+  dont les morceaux sont numérotés (`01 - Titre`, `1. Titre`, `1-03 Titre`,
+  `Track 05`...) est un album : son nom est nettoyé (`[FLAC 24bit]`,
+  année...), `Artiste - Album` donne l'artiste, sinon le dossier au-dessus ;
+  `CD1/`, `Disc 2/` sont des disques du même album. Un morceau non numéroté
+  reste un morceau seul : rangé sous son artiste s'il est connu (tags ou
+  `Artiste - Titre`), sinon au premier niveau.
 
 ## Lecture et télécommande
 
@@ -162,6 +201,7 @@ Permissions : `network`, `library.read`, `library.write`, `playback.control`,
 | `device.revoked` | un téléphone a été désappairé ; son propre WebSocket reçoit `unauthorized` et se ferme aussitôt |
 | `profile.changed`, `preferences.changed` | profil actif ou préférences (thème à chaud) |
 | `pairing.completed` | un téléphone vient d'être appairé |
+| `library.scan_progress` | pendant un scan, chaque seconde (`events/library_scan_progress.json`) |
 | `library.updated`, `source.status` | fin de scan, source en ligne / hors ligne |
 | `extension.status` | extension installée, arrêtée après un plantage... |
 

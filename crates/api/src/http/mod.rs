@@ -133,7 +133,9 @@ pub fn routes() -> Router<AppState> {
         .route("/api/sources/:id/scan", post(sources::scan_one))
         .route(
             "/api/library/scan",
-            get(sources::scan_status).post(sources::scan_all),
+            get(sources::scan_status)
+                .post(sources::scan_all)
+                .delete(sources::cancel_scan),
         )
         // extensions
         .route(

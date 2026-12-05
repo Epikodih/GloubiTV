@@ -837,20 +837,63 @@ pub struct DiscoveredSources {
     pub sources: Vec<DiscoveredSourceView>,
 }
 
+/// `GET /api/library/scan`, événements `library.scan_progress` (pendant) et
+/// `library.updated` (à la fin).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ScanStatus {
     pub running: bool,
+    /// Source scannée, quand il n'y en a qu'une.
     pub source_id: Option<Id>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    /// Pendant le scan : `listing` (parcours des dossiers), `processing`
+    /// (reconnaissance), `enriching` (métadonnées en ligne).
+    pub phase: Option<ScanPhaseView>,
+    /// Nom de la source en cours.
+    pub current_source: Option<String>,
+    /// Fichiers de médias trouvés pendant le parcours.
+    pub found: u64,
+    /// Fichiers à traiter et déjà traités (barre de progression).
+    pub total: u64,
+    pub processed: u64,
     pub added: u64,
     pub updated: u64,
     pub moved: u64,
     pub missing: u64,
     pub unchanged: u64,
+    /// Fichiers ignorés (sous-titres, bonus, extraits...).
+    pub skipped: u64,
+    /// Médias disparus depuis plus de 30 jours, supprimés.
+    pub purged: u64,
     pub enriched: u64,
+    /// Arrêté par `DELETE /api/library/scan`.
+    pub cancelled: bool,
+    /// Les 100 premières erreurs ; `error_count` les compte toutes.
     pub errors: Vec<String>,
+    pub error_count: u64,
     pub duration_ms: Option<u64>,
+}
+
+/// Nombre maximal d'erreurs détaillées dans [`ScanStatus::errors`].
+pub const SCAN_MAX_ERRORS: usize = 100;
+
+impl ScanStatus {
+    /// Ajoute une erreur (comptée toujours, détaillée jusqu'à la limite).
+    pub fn push_error(&mut self, e: impl Into<String>) {
+        self.error_count += 1;
+        if self.errors.len() < SCAN_MAX_ERRORS {
+            self.errors.push(e.into());
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScanPhaseView {
+    Listing,
+    Processing,
+    Enriching,
 }
 
 // -------------------------------------------------------------- extensions
@@ -961,6 +1004,9 @@ pub enum Event {
     TextInput(TextInputState),
     #[serde(rename = "library.updated")]
     LibraryUpdated(ScanStatus),
+    /// Pendant un scan, au plus une fois par seconde.
+    #[serde(rename = "library.scan_progress")]
+    LibraryScanProgress(ScanStatus),
     #[serde(rename = "source.status")]
     SourceStatus { source_id: Id, status: SourceStatus },
     #[serde(rename = "extension.status")]

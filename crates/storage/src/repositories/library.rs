@@ -124,13 +124,100 @@ impl LibraryRepo for Store {
     }
 
     fn set_media_status(&self, id: Id, status: MediaStatus) -> DomainResult<()> {
+        // `last_seen_at` d'un média disparu = date à laquelle on l'a vu
+        // disparaître : la purge compte à partir de là.
         self.conn
             .execute(
-                "UPDATE media SET status = ?2 WHERE id = ?1",
-                params![id, status.as_str()],
+                "UPDATE media SET status = ?2,
+                    last_seen_at = CASE WHEN ?2 = 'missing' AND status <> 'missing'
+                                        THEN ?3 ELSE last_seen_at END
+                 WHERE id = ?1",
+                params![id, status.as_str(), crate::now_iso()],
             )
             .map_err(db_err)?;
         Ok(())
+    }
+
+    fn relink_media(&self, id: Id, m: &NewMedia) -> DomainResult<()> {
+        let kind = m
+            .kind
+            .ok_or_else(|| DomainError::validation("kind", "obligatoire"))?;
+        let parent_kind = match m.parent_id {
+            Some(pid) => Some(
+                self.get_media(pid)?
+                    .ok_or(DomainError::NotFound { entity: "parent" })?
+                    .kind,
+            ),
+            None => None,
+        };
+        check_hierarchy(kind, parent_kind)?;
+        let n = self
+            .conn
+            .execute(
+                "UPDATE media SET kind = ?2, parent_id = ?3, title = ?4, year = ?5,
+                    sort_number = ?6, match_status = ?7,
+                    duration_s = COALESCE(?8, duration_s)
+                 WHERE id = ?1",
+                params![
+                    id,
+                    kind.as_str(),
+                    m.parent_id,
+                    m.title,
+                    m.year,
+                    m.sort_number,
+                    m.match_status
+                        .unwrap_or(epikodi_domain::media::MatchStatus::Unmatched)
+                        .as_str(),
+                    m.duration_s,
+                ],
+            )
+            .map_err(db_err)?;
+        if n == 0 {
+            return Err(DomainError::NotFound { entity: "média" });
+        }
+        Ok(())
+    }
+
+    fn refresh_containers(&self) -> DomainResult<()> {
+        self.transaction(|tx| {
+            // conteneurs vides (sans aucun enfant) : supprimés, de bas en haut
+            for _ in 0..3 {
+                tx.execute(
+                    "DELETE FROM media WHERE uri IS NULL
+                     AND kind IN ('series', 'season', 'artist', 'album')
+                     AND NOT EXISTS (SELECT 1 FROM media c WHERE c.parent_id = media.id)",
+                    [],
+                )
+                .map_err(db_err)?;
+            }
+            // disponible si au moins un enfant l'est : saisons et albums
+            // d'abord, puis séries et artistes
+            for kinds in ["'season', 'album'", "'series', 'artist'"] {
+                tx.execute(
+                    &format!(
+                        "UPDATE media SET status = CASE WHEN EXISTS (
+                            SELECT 1 FROM media c WHERE c.parent_id = media.id
+                            AND c.status = 'available') THEN 'available' ELSE 'missing' END
+                         WHERE uri IS NULL AND kind IN ({kinds})"
+                    ),
+                    [],
+                )
+                .map_err(db_err)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn purge_missing(&self, source_id: Id, before: &str) -> DomainResult<u64> {
+        let n = self
+            .conn
+            .execute(
+                "DELETE FROM media WHERE source_id = ?1 AND uri IS NOT NULL
+                 AND status = 'missing' AND last_seen_at < ?2",
+                params![source_id, before],
+            )
+            .map_err(db_err)?;
+        Ok(n as u64)
     }
 
     fn find_container(
@@ -161,7 +248,7 @@ impl LibraryRepo for Store {
             .conn
             .prepare(&format!(
                 "SELECT {COLS} FROM media m WHERE m.match_status = 'unmatched' \
-                 AND m.kind IN ('movie', 'series', 'artist', 'album') ORDER BY m.id LIMIT ?1"
+                 AND m.status = 'available' AND m.kind IN ('movie', 'series', 'artist', 'album') ORDER BY m.id LIMIT ?1"
             ))
             .map_err(db_err)?;
         let rows = st.query_map([limit], row).map_err(db_err)?;

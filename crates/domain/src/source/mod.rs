@@ -177,8 +177,13 @@ pub struct FileEntry {
 pub struct AudioTags {
     pub title: Option<String>,
     pub artist: Option<String>,
+    /// Artiste de l'album (« Album Artist ») : le même pour tous les
+    /// morceaux, même ceux en « feat. » ou d'une compilation.
+    pub album_artist: Option<String>,
     pub album: Option<String>,
     pub track_number: Option<u32>,
+    /// Numéro du disque (album en plusieurs CD).
+    pub disc_number: Option<u32>,
     pub year: Option<i32>,
     pub duration_s: Option<i64>,
 }
