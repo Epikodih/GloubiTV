@@ -881,4 +881,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String boxOffice(String amount) {
     return 'Recettes : $amount';
   }
+
+  @override
+  String get extraAwards => 'Récompenses';
+
+  @override
+  String get extraBoxOffice => 'Box-office';
+
+  @override
+  String get extraCertification => 'Classification';
 }

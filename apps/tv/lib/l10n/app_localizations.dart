@@ -1591,6 +1591,24 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Recettes : {amount}'**
   String boxOffice(String amount);
+
+  /// No description provided for @extraAwards.
+  ///
+  /// In fr, this message translates to:
+  /// **'Récompenses'**
+  String get extraAwards;
+
+  /// No description provided for @extraBoxOffice.
+  ///
+  /// In fr, this message translates to:
+  /// **'Box-office'**
+  String get extraBoxOffice;
+
+  /// No description provided for @extraCertification.
+  ///
+  /// In fr, this message translates to:
+  /// **'Classification'**
+  String get extraCertification;
 }
 
 class _AppLocalizationsDelegate

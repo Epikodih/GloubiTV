@@ -271,8 +271,17 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     const outer = AppSpacing.lg;
     const inner = AppSpacing.lg;
     final width = (size.width - 2 * outer).clamp(0.0, scaler.scale(1440));
-    final poster =
-        _posterSize(context, family, size.height - 2 * outer - 2 * inner - 4);
+    // Infos des extensions `metadata` (notes, récompenses…) : bandeau sous
+    // l'affiche, sur toute la largeur, jamais coupé ; l'affiche rapetisse
+    // pour lui laisser la place.
+    final extras = [
+      for (final e in _extra)
+        if (e['error'] == null && ExtraInfo.hasContent(e)) e,
+    ];
+    final extrasHeight =
+        extras.isEmpty ? 0.0 : extras.length * scaler.scale(250);
+    final poster = _posterSize(context, family,
+        size.height - 2 * outer - 2 * inner - 4 - extrasHeight);
 
     final facts = <Widget>[
       if (family != null) _Fact(icon: family.icon, text: family.label(l10n)),
@@ -355,8 +364,6 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
                       : AppColors.textMuted,
                   height: 1.4),
             ),
-          for (final e in _extra)
-            if (e['error'] == null) ExtraInfo(extra: e),
         ],
       ),
     );
@@ -453,31 +460,41 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
               ],
             ),
             child: FocusScope(
-              // La hauteur de la fiche = celle de l'affiche.
-              child: SizedBox(
-                height: poster.height,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MediaPoster(
-                      key: const ValueKey('details-poster'),
-                      item: m,
-                      baseUrl: widget.api.baseUrl,
-                      size: poster,
+              // La hauteur de la fiche = celle de l'affiche (+ le bandeau).
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: poster.height,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MediaPoster(
+                          key: const ValueKey('details-poster'),
+                          item: m,
+                          baseUrl: widget.api.baseUrl,
+                          size: poster,
+                        ),
+                        const SizedBox(width: AppSpacing.xl),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: details),
+                              const SizedBox(height: AppSpacing.sm),
+                              actions,
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: AppSpacing.xl),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: details),
-                          const SizedBox(height: AppSpacing.sm),
-                          actions,
-                        ],
-                      ),
-                    ),
+                  ),
+                  for (final e in extras) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    ExtraInfo(extra: e),
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -725,86 +742,292 @@ class _IconToggleState extends State<_IconToggle> {
   }
 }
 
-/// Bloc d'informations d'une extension `metadata` sur la fiche :
-/// notes (`ratings`), récompenses, recettes, classification d'origine.
+/// Bandeau d'informations d'une extension `metadata` sur la fiche : une
+/// tuile par note (badge de la source, note, jauge), puis récompenses,
+/// box-office et classification d'origine. Tout tient sur deux rangées.
 class ExtraInfo extends StatelessWidget {
   const ExtraInfo({super.key, required this.extra});
 
   final Map<String, dynamic> extra;
 
+  /// Vrai si l'extension a renvoyé au moins une information à montrer.
+  static bool hasContent(Map<String, dynamic> e) =>
+      (e['ratings'] as List? ?? const []).isNotEmpty ||
+      (e['awards'] as Map?)?['display'] is String ||
+      (e['box_office'] as Map?)?['display'] is String ||
+      e['certification'] is Map;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scaler = MediaQuery.textScalerOf(context);
-    final ratings = (extra['ratings'] as List? ?? const []).whereType<Map>();
+    final ratings = [
+      for (final r in (extra['ratings'] as List? ?? const []))
+        if (r is Map) r,
+    ];
     final awards = (extra['awards'] as Map?)?['display'];
     final box = (extra['box_office'] as Map?)?['display'];
     final cert = extra['certification'] as Map?;
     final provider = '${extra['provider'] ?? extra['extension_id'] ?? ''}';
     final label = extra['accessible_label'];
-    if (ratings.isEmpty && awards == null && box == null && cert == null) {
-      return const SizedBox.shrink();
-    }
+    if (!hasContent(extra)) return const SizedBox.shrink();
+
+    final facts = <Widget>[
+      if (awards is String)
+        _ExtraFact(
+          icon: Icons.emoji_events_rounded,
+          color: const Color(0xFFF5C518),
+          caption: l10n.extraAwards,
+          value: awards,
+        ),
+      if (box is String)
+        _ExtraFact(
+          icon: Icons.payments_rounded,
+          color: const Color(0xFF4CC38A),
+          caption: l10n.extraBoxOffice,
+          value: box,
+        ),
+      if (cert != null)
+        _ExtraFact(
+          icon: Icons.verified_user_rounded,
+          color: AppColors.accent,
+          caption: l10n.extraCertification,
+          value: [cert['code'], cert['system']].whereType<String>().join(' · '),
+        ),
+    ];
+
+    Widget row(List<Widget> items) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(width: AppSpacing.sm),
+              Expanded(child: items[i]),
+            ],
+          ],
+        );
+
     return Semantics(
       container: true,
       label: label is String ? label : null,
-      child: Container(
-        key: ValueKey('details-extra-${extra['extension_id']}'),
-        margin: const EdgeInsets.only(top: AppSpacing.md),
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceHigh.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
+      child: ExcludeSemantics(
+        excluding: label is String,
         child: Column(
+          key: ValueKey('details-extra-${extra['extension_id']}'),
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.extraFrom(provider),
-                style: AppText.label
-                    .copyWith(fontSize: AppText.label.fontSize! * 0.8)),
-            if (ratings.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (final r in ratings)
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.star_rounded,
-                          color: AppColors.accent, size: scaler.scale(26)),
-                      const SizedBox(width: 4),
-                      Text('${r['label']} ', style: AppText.label),
-                      Text('${r['display']}',
-                          style: AppText.label.copyWith(
-                              color: AppColors.text,
-                              fontWeight: FontWeight.w700)),
-                    ]),
-                ],
-              ),
-            ],
-            if (awards is String) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Row(children: [
-                Icon(Icons.emoji_events_rounded,
-                    color: AppColors.accent, size: scaler.scale(26)),
-                const SizedBox(width: 4),
-                Flexible(
-                    child: Text(awards,
-                        style: AppText.label.copyWith(color: AppColors.text))),
-              ]),
-            ],
-            if (box is String || cert != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                [
-                  if (box is String) l10n.boxOffice(box),
-                  if (cert != null) '${cert['system']} : ${cert['code']}',
-                ].join('   ·   '),
-                style: AppText.label,
-              ),
-            ],
+            Row(children: [
+              Icon(Icons.extension_rounded,
+                  size: scaler.scale(20), color: AppColors.textMuted),
+              const SizedBox(width: AppSpacing.xs),
+              Text(l10n.extraFrom(provider),
+                  style: AppText.label.copyWith(
+                      fontSize: AppText.label.fontSize! * 0.8,
+                      color: AppColors.textMuted)),
+            ]),
+            const SizedBox(height: AppSpacing.xs),
+            if (ratings.isNotEmpty)
+              row([for (final r in ratings) _RatingTile(rating: r)]),
+            if (ratings.isNotEmpty && facts.isNotEmpty)
+              const SizedBox(height: AppSpacing.sm),
+            if (facts.isNotEmpty) row(facts),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Une note : badge de la source à gauche, note en grand, jauge dessous.
+class _RatingTile extends StatelessWidget {
+  const _RatingTile({required this.rating});
+
+  final Map rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final display = '${rating['display'] ?? ''}';
+    final score = rating['score_100'];
+    final slash = display.indexOf('/');
+    final main = slash > 0 ? display.substring(0, slash) : display;
+    final suffix = slash > 0 ? display.substring(slash) : '';
+    final level =
+        score is num ? (score / 100).clamp(0.0, 1.0).toDouble() : null;
+    final gauge = level == null
+        ? AppColors.primary
+        : level >= 0.75
+            ? const Color(0xFF4CC38A)
+            : level >= 0.5
+                ? const Color(0xFFF5B83D)
+                : const Color(0xFFFF6B6B);
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          _SourceBadge(
+              source: '${rating['source'] ?? ''}',
+              label: '${rating['label'] ?? ''}'),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${rating['label'] ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(
+                        fontSize: AppText.label.fontSize! * 0.8,
+                        color: AppColors.textMuted)),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: main,
+                        style: AppText.title.copyWith(
+                            color: AppColors.text,
+                            fontWeight: FontWeight.w800)),
+                    TextSpan(
+                        text: suffix,
+                        style:
+                            AppText.label.copyWith(color: AppColors.textMuted)),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (level != null) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: level,
+                      minHeight: scaler.scale(6),
+                      color: gauge,
+                      backgroundColor: AppColors.background,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pastille reconnaissable de la source d'une note (couleurs habituelles,
+/// texte dessiné : aucun logo déposé n'est embarqué). Source inconnue :
+/// étoile.
+class _SourceBadge extends StatelessWidget {
+  const _SourceBadge({required this.source, required this.label});
+
+  final String source;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(56);
+    final (Color bg, Color fg, String text, bool round) = switch (source) {
+      'imdb' => (const Color(0xFFF5C518), Colors.black, 'IMDb', false),
+      'rotten_tomatoes' => (const Color(0xFFFA320A), Colors.white, 'RT', true),
+      'metacritic' => (
+          const Color(0xFF1B1B1B),
+          const Color(0xFFFFCC34),
+          'M',
+          true
+        ),
+      _ => (AppColors.accent, AppColors.onPrimary, '', true),
+    };
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: round ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: round ? null : BorderRadius.circular(size * 0.18),
+        border: source == 'metacritic'
+            ? Border.all(color: const Color(0xFFFFCC34), width: 3)
+            : null,
+      ),
+      child: text.isEmpty
+          ? Icon(Icons.star_rounded, color: fg, size: size * 0.6)
+          : FittedBox(
+              child: Padding(
+                padding: EdgeInsets.all(size * 0.12),
+                child: Text(text,
+                    style: TextStyle(
+                        color: fg,
+                        fontWeight: FontWeight.w900,
+                        fontSize: size * 0.4,
+                        letterSpacing: -0.5,
+                        height: 1)),
+              ),
+            ),
+    );
+  }
+}
+
+/// Récompenses, box-office, classification : icône dans une pastille
+/// teintée, intitulé discret, valeur.
+class _ExtraFact extends StatelessWidget {
+  const _ExtraFact({
+    required this.icon,
+    required this.color,
+    required this.caption,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String caption;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm, vertical: AppSpacing.xs + 4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: scaler.scale(26)),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(caption,
+                    style: AppText.label.copyWith(
+                        fontSize: AppText.label.fontSize! * 0.8,
+                        color: AppColors.textMuted)),
+                Text(value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(
+                        color: AppColors.text, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

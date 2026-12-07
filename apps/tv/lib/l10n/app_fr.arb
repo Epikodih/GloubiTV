@@ -397,5 +397,8 @@
   "boxOffice": "Recettes : {amount}",
   "@boxOffice": {
     "placeholders": { "amount": { "type": "String" } }
-  }
+  },
+  "extraAwards": "Récompenses",
+  "extraBoxOffice": "Box-office",
+  "extraCertification": "Classification"
 }

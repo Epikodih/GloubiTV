@@ -876,4 +876,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String boxOffice(String amount) {
     return 'Box office: $amount';
   }
+
+  @override
+  String get extraAwards => 'Awards';
+
+  @override
+  String get extraBoxOffice => 'Box office';
+
+  @override
+  String get extraCertification => 'Rating';
 }

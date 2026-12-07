@@ -342,5 +342,8 @@
   "resultsFor": "Results for “{query}”",
   "heroLabel": "Featured: {title}",
   "extraFrom": "From {provider}",
-  "boxOffice": "Box office: {amount}"
+  "boxOffice": "Box office: {amount}",
+  "extraAwards": "Awards",
+  "extraBoxOffice": "Box office",
+  "extraCertification": "Rating"
 }
