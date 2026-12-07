@@ -282,5 +282,120 @@
   "subtitleBackgroundNone": "Aucun",
   "subtitleBackgroundTranslucent": "Semi-transparent",
   "subtitleBackgroundOpaque": "Noir",
-  "subtitlePreview": "Aperçu des sous-titres"
+  "subtitlePreview": "Aperçu des sous-titres",
+  "extensionsTitle": "Extensions",
+  "extensionsSubtitle": "Installer, configurer, mettre à jour — sans redémarrer",
+  "extensionsLoadError": "Impossible de charger les extensions.",
+  "installFromFile": "Depuis un fichier…",
+  "installedExtensions": "Installées",
+  "extensionCatalog": "Catalogue",
+  "noExtensions": "Aucune extension installée.",
+  "catalogEmpty": "Tout le catalogue est déjà installé.",
+  "install": "Installer",
+  "uninstall": "Désinstaller",
+  "update": "Mettre à jour",
+  "enable": "Activer",
+  "disable": "Désactiver",
+  "configure": "Réglages",
+  "refuse": "Refuser",
+  "acceptAndInstall": "Accepter et installer",
+  "noPermissions": "Cette extension ne demande aucune permission.",
+  "permissionsFootnote": "Tout ce qui n'est pas listé ici lui sera refusé. Vous pourrez la désactiver ou la désinstaller à tout moment.",
+  "settingsSaved": "Réglages enregistrés.",
+  "secretHint": "Masqué. Laissez tel quel pour ne pas le changer.",
+  "statusRunning": "Active",
+  "statusCrashed": "Arrêtée (erreur)",
+  "statusDisabled": "Désactivée",
+  "statusStopped": "Arrêtée",
+  "extTypeSource": "Source",
+  "extTypeMetadata": "Informations",
+  "extTypeWidget": "Widget",
+  "extTypeService": "Service",
+  "permNetwork": "Accès à internet",
+  "permLibrary": "Lire la médiathèque",
+  "permLibraryWrite": "Ajouter des médias",
+  "permPlaybackControl": "Contrôler la lecture",
+  "permPlaybackEvents": "Savoir ce qui est lu",
+  "permStorage": "Garder ses propres données",
+  "permHome": "Afficher un widget sur l'accueil",
+  "widgetUnavailable": "Indisponible",
+  "themeTitle": "Thème",
+  "themeSubtitle": "Couleurs, police et disposition de l'accueil",
+  "themeLoadError": "Impossible de charger ce thème.",
+  "themeCurrent": "thème actuel",
+  "themeHint": "Le thème s'applique tout de suite et reste attaché à votre profil.",
+  "navOnline": "Sources en ligne",
+  "noOnlineSources": "Aucune source en ligne. Installez-en une depuis « Extensions ».",
+  "searchInSource": "Rechercher dans la source",
+  "loadMore": "Voir plus",
+  "offlineCopy": "Copie hors ligne",
+  "heroTitle": "À la une",
+  "extensionInstalled": "« {name} » est installée et démarrée.",
+  "@extensionInstalled": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "extensionUpdated": "« {name} » est passée en version {version}.",
+  "@extensionUpdated": {
+    "placeholders": { "name": { "type": "String" }, "version": { "type": "String" } }
+  },
+  "extensionEnabled": "« {name} » est activée.",
+  "@extensionEnabled": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "extensionDisabled": "« {name} » est désactivée.",
+  "@extensionDisabled": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "extensionUninstalled": "« {name} » est désinstallée.",
+  "@extensionUninstalled": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "uninstallConfirm": "Désinstaller « {name} » ? Ses réglages et ses données seront effacés.",
+  "@uninstallConfirm": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "updateAvailable": "Version {version} disponible",
+  "@updateAvailable": {
+    "placeholders": { "version": { "type": "String" } }
+  },
+  "lastError": "Dernière erreur : {message}",
+  "@lastError": {
+    "placeholders": { "message": { "type": "String" } }
+  },
+  "byAuthor": "par {author}",
+  "@byAuthor": {
+    "placeholders": { "author": { "type": "String" } }
+  },
+  "permissionsTitle": "« {name} » demande :",
+  "@permissionsTitle": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "networkDomains": "Uniquement : {domains}",
+  "@networkDomains": {
+    "placeholders": { "domains": { "type": "String" } }
+  },
+  "settingsOf": "Réglages de « {name} »",
+  "@settingsOf": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "settingNumberInvalid": "« {label} » doit être un nombre.",
+  "@settingNumberInvalid": {
+    "placeholders": { "label": { "type": "String" } }
+  },
+  "resultsFor": "Résultats pour « {query} »",
+  "@resultsFor": {
+    "placeholders": { "query": { "type": "String" } }
+  },
+  "heroLabel": "À la une : {title}",
+  "@heroLabel": {
+    "placeholders": { "title": { "type": "String" } }
+  },
+  "extraFrom": "Selon {provider}",
+  "@extraFrom": {
+    "placeholders": { "provider": { "type": "String" } }
+  },
+  "boxOffice": "Recettes : {amount}",
+  "@boxOffice": {
+    "placeholders": { "amount": { "type": "String" } }
+  }
 }

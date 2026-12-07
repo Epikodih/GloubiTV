@@ -6,11 +6,21 @@ import '../l10n/app_localizations.dart';
 import 'pill_metrics.dart';
 import 'profile_avatar.dart';
 
-enum _ProfileMenuAction { profile, settings, switchProfile, pairing }
+enum _ProfileMenuAction {
+  profile,
+  theme,
+  extensions,
+  settings,
+  switchProfile,
+  pairing
+}
 
 /// Bouton du profil actif (avatar + nom + flèche). Un clic ouvre un panneau
 /// aligné sur le bord droit du bouton :
 ///  - « Profil »             -> [onProfile]
+///  - « Thème »              -> [onTheme] (absent si null)
+///  - « Extensions »         -> [onExtensions] (absent si null : comptes
+///                              restreints et invité)
 ///  - « Paramètres »         -> [onSettings] (absent si null : invité ou
 ///                              compte restreint)
 ///  - « Changer de profil »  -> [onSwitchProfile]
@@ -24,6 +34,8 @@ class ProfileMenuButton extends StatefulWidget {
     required this.onSwitchProfile,
     required this.onPairing,
     this.onSettings,
+    this.onTheme,
+    this.onExtensions,
     this.autofocus = false,
   });
 
@@ -32,6 +44,8 @@ class ProfileMenuButton extends StatefulWidget {
   final VoidCallback onSwitchProfile;
   final VoidCallback onPairing;
   final VoidCallback? onSettings;
+  final VoidCallback? onTheme;
+  final VoidCallback? onExtensions;
   final bool autofocus;
 
   @override
@@ -62,7 +76,11 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
       transitionDuration:
           reduced ? Duration.zero : const Duration(milliseconds: 140),
       pageBuilder: (_, __, ___) => _MenuPanel(
-          anchor: anchor, name: name, settings: widget.onSettings != null),
+          anchor: anchor,
+          name: name,
+          settings: widget.onSettings != null,
+          theme: widget.onTheme != null,
+          extensions: widget.onExtensions != null),
       transitionBuilder: (_, animation, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
         child: child,
@@ -72,6 +90,10 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
     switch (action) {
       case _ProfileMenuAction.profile:
         widget.onProfile();
+      case _ProfileMenuAction.theme:
+        widget.onTheme?.call();
+      case _ProfileMenuAction.extensions:
+        widget.onExtensions?.call();
       case _ProfileMenuAction.settings:
         widget.onSettings?.call();
       case _ProfileMenuAction.switchProfile:
@@ -136,10 +158,14 @@ class _MenuPanel extends StatelessWidget {
     required this.anchor,
     required this.name,
     required this.settings,
+    this.theme = false,
+    this.extensions = false,
   });
 
   final Offset anchor;
   final String name;
+  final bool theme;
+  final bool extensions;
 
   /// Affiche « Paramètres ».
   final bool settings;
@@ -160,6 +186,7 @@ class _MenuPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scaler = MediaQuery.textScalerOf(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final screenHeight = MediaQuery.sizeOf(context).height;
     void close() => Navigator.of(context).pop();
 
     // Style identique à celui des lignes (_MenuItem).
@@ -171,6 +198,8 @@ class _MenuPanel extends StatelessWidget {
     // Le texte le plus long parmi les 3 lignes (change avec FR / EN).
     final labels = [
       l10n.profile,
+      if (theme) l10n.themeTitle,
+      if (extensions) l10n.extensionsTitle,
       if (settings) l10n.settings,
       l10n.switchProfile,
       l10n.pairingButton,
@@ -192,7 +221,8 @@ class _MenuPanel extends StatelessWidget {
         AppSpacing.md // espace icône / texte
         +
         longest +
-        16; // marge de sécurité (halo de focus, arrondis)
+        16 + // marge de sécurité (halo de focus, arrondis)
+        2 * AppSpacing.xs; // marge du défilement
 
     final width = needed
         .clamp(scaler.scale(340), screenWidth - 2 * AppSpacing.md)
@@ -213,6 +243,10 @@ class _MenuPanel extends StatelessWidget {
                 top: anchor.dy,
                 child: Container(
                   width: width,
+                  // Jamais plus haut que l'écran : les lignes défilent.
+                  constraints: BoxConstraints(
+                      maxHeight: (screenHeight - anchor.dy - AppSpacing.md)
+                          .clamp(0.0, screenHeight)),
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
@@ -251,32 +285,60 @@ class _MenuPanel extends StatelessWidget {
                         thickness: 2,
                         color: AppColors.surfaceHigh,
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      _MenuItem(
-                        icon: Icons.person_rounded,
-                        text: l10n.profile,
-                        autofocus: true,
-                        action: _ProfileMenuAction.profile,
-                      ),
-                      if (settings) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        _MenuItem(
-                          icon: Icons.settings_rounded,
-                          text: l10n.settings,
-                          action: _ProfileMenuAction.settings,
+                      const SizedBox(height: AppSpacing.sm),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          // Marge : le halo de focus n'est pas coupé.
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _MenuItem(
+                                icon: Icons.person_rounded,
+                                text: l10n.profile,
+                                autofocus: true,
+                                action: _ProfileMenuAction.profile,
+                              ),
+                              if (theme) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                _MenuItem(
+                                  icon: Icons.palette_rounded,
+                                  text: l10n.themeTitle,
+                                  action: _ProfileMenuAction.theme,
+                                ),
+                              ],
+                              if (extensions) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                _MenuItem(
+                                  icon: Icons.extension_rounded,
+                                  text: l10n.extensionsTitle,
+                                  action: _ProfileMenuAction.extensions,
+                                ),
+                              ],
+                              if (settings) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                _MenuItem(
+                                  icon: Icons.settings_rounded,
+                                  text: l10n.settings,
+                                  action: _ProfileMenuAction.settings,
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.xs),
+                              _MenuItem(
+                                icon: Icons.switch_account_rounded,
+                                text: l10n.switchProfile,
+                                action: _ProfileMenuAction.switchProfile,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              _MenuItem(
+                                icon: Icons.qr_code_2_rounded,
+                                text: l10n.pairingButton,
+                                action: _ProfileMenuAction.pairing,
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                      const SizedBox(height: AppSpacing.sm),
-                      _MenuItem(
-                        icon: Icons.switch_account_rounded,
-                        text: l10n.switchProfile,
-                        action: _ProfileMenuAction.switchProfile,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _MenuItem(
-                        icon: Icons.qr_code_2_rounded,
-                        text: l10n.pairingButton,
-                        action: _ProfileMenuAction.pairing,
                       ),
                     ],
                   ),
@@ -313,7 +375,7 @@ class _MenuItem extends StatelessWidget {
       semanticLabel: text,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
+        vertical: AppSpacing.sm,
       ),
       child: Row(
         children: [

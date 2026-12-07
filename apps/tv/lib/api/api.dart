@@ -222,6 +222,116 @@ class Api {
   Future<void> play(Object mediaId, {bool resume = true}) => _client
       .post('/api/player/play', body: {'media_id': mediaId, 'resume': resume});
 
+  // ------------------------------------------------- préférences, thèmes
+
+  /// Préférences du profil actif (`GET /api/me/preferences`), dont `theme`.
+  Future<Map<String, dynamic>> fetchPreferences() async {
+    final json = await _client.get('/api/me/preferences');
+    final p = json['preferences'];
+    return p is Map<String, dynamic> ? p : const {};
+  }
+
+  /// Change le thème du profil actif (le cœur vérifie qu'il existe).
+  Future<void> setTheme(String id) =>
+      _client.patch('/api/me/preferences', body: {'theme': id});
+
+  // --------------------------------------------------------------- accueil
+
+  /// Widgets des extensions pour l'accueil (`widgets` de `GET /api/home`) :
+  /// `[{extension_id, name, content}]`, `content` étant la carte à afficher.
+  Future<List<Map<String, dynamic>>> fetchWidgets() async {
+    final json = await _client.get('/api/home');
+    final list = json['widgets'] as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Informations ajoutées par les extensions `metadata` sur une fiche
+  /// (notes, récompenses…). Liste vide si aucune extension ne répond.
+  Future<List<Map<String, dynamic>>> fetchMediaExtra(Object id) async {
+    final json = await _client.get('/api/media/$id/extra');
+    final list = json['extra'] as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  // ------------------------------------------------------------ extensions
+
+  /// Extensions installées (voir `ExtensionView` dans le protocole).
+  Future<List<Map<String, dynamic>>> fetchExtensions() async {
+    final json = await _client.get('/api/extensions');
+    final list = json['extensions'] as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Paquets du catalogue local (`installed_version` si déjà installé).
+  Future<List<Map<String, dynamic>>> fetchCatalog() async {
+    final json = await _client.get('/api/extensions/catalog');
+    final list = json['extensions'] as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Ce que demande un paquet ([path] : dossier, `.zip` ou `.mcx` sur la
+  /// machine du media center), avant d'accepter ses permissions.
+  Future<Map<String, dynamic>> inspectExtension(String path) =>
+      _client.post('/api/extensions/inspect', body: {'path': path});
+
+  /// Installe et démarre tout de suite, avec les permissions acceptées.
+  Future<Map<String, dynamic>> installExtension(
+          String path, List<String> permissions) =>
+      _client.post('/api/extensions',
+          body: {'path': path, 'accept_permissions': permissions});
+
+  /// Met à jour à chaud depuis le paquet [path].
+  Future<Map<String, dynamic>> updateExtension(
+          String id, String path, List<String> permissions) =>
+      _client.post('/api/extensions/${Uri.encodeComponent(id)}/update',
+          body: {'path': path, 'accept_permissions': permissions});
+
+  /// Active / désactive, ou change les réglages.
+  Future<Map<String, dynamic>> patchExtension(String id,
+          {bool? enabled, Map<String, dynamic>? settings}) =>
+      _client.patch('/api/extensions/${Uri.encodeComponent(id)}', body: {
+        if (enabled != null) 'enabled': enabled,
+        if (settings != null) 'settings': settings,
+      });
+
+  /// Désinstalle (et efface les données de l'extension).
+  Future<void> uninstallExtension(String id) =>
+      _client.delete('/api/extensions/${Uri.encodeComponent(id)}');
+
+  /// Bouton d'un widget ou d'une notification. Renvoie la carte à jour.
+  Future<Map<String, dynamic>> extensionAction(String id, String action) =>
+      _client.post('/api/extensions/${Uri.encodeComponent(id)}/action',
+          body: {'action': action});
+
+  /// Extensions « source » actives (vide pour un profil restreint).
+  Future<List<Map<String, dynamic>>> fetchExtensionSources() async {
+    final json = await _client.get('/api/extensions/sources');
+    final list = json['sources'] as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Contenu d'un dossier d'une source : `{items, has_more, page}`.
+  Future<Map<String, dynamic>> browseSource(String id,
+          {String path = '/', int page = 1}) =>
+      _client.get('/api/extensions/${Uri.encodeComponent(id)}/browse',
+          query: {'path': path, 'page': page});
+
+  /// Recherche dans une source.
+  Future<Map<String, dynamic>> searchSource(String id, String q,
+          {int page = 1}) =>
+      _client.get('/api/extensions/${Uri.encodeComponent(id)}/search',
+          query: {'q': q, 'page': page});
+
+  /// Fiche d'un élément d'une source.
+  Future<Map<String, dynamic>> sourceItem(String id, String itemId) =>
+      _client.get('/api/extensions/${Uri.encodeComponent(id)}/item',
+          query: {'item_id': itemId});
+
+  /// Lit un élément d'une source sur la TV (le cœur ouvre le lecteur).
+  Future<void> playSourceItem(String id, String itemId) =>
+      _client.post('/api/extensions/${Uri.encodeComponent(id)}/play',
+          body: {'item_id': itemId});
+
   // ----------------------------------------------------------------- interne
 
   /// Réponse { "profile": {...}, "token": "..." } ou le compte directement.
