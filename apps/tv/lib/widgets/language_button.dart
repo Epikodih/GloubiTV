@@ -78,7 +78,7 @@ class LanguageButton extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: 1 / locales.length,
                     heightFactor: 1,
-                    child: const DecoratedBox(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: AppBrand.gradient,
                         borderRadius: BorderRadius.all(Radius.circular(999)),

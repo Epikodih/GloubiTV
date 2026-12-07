@@ -217,7 +217,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: const BorderSide(color: AppColors.text, width: 3),
+                borderSide: BorderSide(color: AppColors.text, width: 3),
               ),
             ),
           ),

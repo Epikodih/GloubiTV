@@ -186,7 +186,7 @@ class _NewCodeButton extends StatelessWidget {
           // Hauteur fixe, identique au sélecteur de langue.
           height: scaler.scale(62),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          decoration: const BoxDecoration(gradient: AppBrand.gradient),
+          decoration: BoxDecoration(gradient: AppBrand.gradient),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -323,7 +323,7 @@ class _QrCard extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: AppBrand.gradient,
             borderRadius: BorderRadius.circular(AppRadius.lg + 4),
-            boxShadow: const [
+            boxShadow: [
               BoxShadow(
                 color: AppBrand.glow,
                 blurRadius: 32,

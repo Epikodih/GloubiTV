@@ -333,12 +333,13 @@ class _AccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scaler = MediaQuery.textScalerOf(context);
     final isAction = icon != null;
     // Même proportion qu'avant (220 pour un avatar de 112).
     final cardWidth = avatarSize * 1.96;
-    final lockWidth = locked ? scaler.scale(28) + AppSpacing.xs : 0.0;
-    final labelMaxWidth = cardWidth - 2 * AppSpacing.md - lockWidth;
+    // Le cadenas est un badge sur l'avatar : le nom a toute la largeur
+    // (sinon il est coupé avec une police plus large, et la carte, réduite
+    // par le FittedBox, n'a plus la taille des autres).
+    final labelMaxWidth = cardWidth - 2 * AppSpacing.md;
 
     return SizedBox(
       width: cardWidth,
@@ -384,6 +385,25 @@ class _AccountCard extends StatelessWidget {
                             ),
                           ),
                   ),
+                  // Le code PIN est indiqué par une icône, pas par la seule couleur.
+                  if (locked && !deleting)
+                    Positioned(
+                      right: -avatarSize * 0.04,
+                      bottom: -avatarSize * 0.04,
+                      child: Container(
+                        key: const ValueKey('lock-badge'),
+                        width: avatarSize * 0.36,
+                        height: avatarSize * 0.36,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          shape: BoxShape.circle,
+                          border:
+                              Border.all(color: AppColors.background, width: 3),
+                        ),
+                        child: Icon(Icons.lock_rounded,
+                            size: avatarSize * 0.2, color: AppColors.text),
+                      ),
+                    ),
                   if (deleting)
                     Positioned(
                       right: -avatarSize * 0.04,
@@ -405,25 +425,14 @@ class _AccountCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: labelMaxWidth),
-                    child: Text(
-                      name,
-                      style: AppText.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  // Le code PIN est indiqué par une icône, pas par la seule couleur.
-                  if (locked) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Icon(Icons.lock_rounded,
-                        size: scaler.scale(28), color: AppColors.textMuted),
-                  ],
-                ],
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: labelMaxWidth),
+                child: Text(
+                  name,
+                  style: AppText.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
