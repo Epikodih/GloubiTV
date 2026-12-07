@@ -108,10 +108,23 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
   /// a changé, on relit la fiche.
   Listenable? _playerClosed;
 
+  /// Informations des extensions `metadata` (notes, récompenses…).
+  List<Map<String, dynamic>> _extra = const [];
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadExtra();
+  }
+
+  Future<void> _loadExtra() async {
+    try {
+      final extra = await widget.api.fetchMediaExtra(widget.item['id']);
+      if (mounted) setState(() => _extra = extra);
+    } catch (_) {
+      // Sans extension ou hors ligne : la fiche reste complète sans elles.
+    }
   }
 
   @override
@@ -342,6 +355,8 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
                       : AppColors.textMuted,
                   height: 1.4),
             ),
+          for (final e in _extra)
+            if (e['error'] == null) ExtraInfo(extra: e),
         ],
       ),
     );
@@ -642,7 +657,7 @@ class _IconToggle extends StatefulWidget {
     required this.selected,
     required this.enabled,
     required this.onTap,
-    this.selectedColor = AppColors.primary,
+    this.selectedColor,
   });
 
   final IconData icon;
@@ -650,7 +665,9 @@ class _IconToggle extends StatefulWidget {
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
-  final Color selectedColor;
+
+  /// `null` : couleur principale du thème.
+  final Color? selectedColor;
 
   @override
   State<_IconToggle> createState() => _IconToggleState();
@@ -662,7 +679,9 @@ class _IconToggleState extends State<_IconToggle> {
   @override
   Widget build(BuildContext context) {
     final size = actionHeight(context);
-    final color = widget.selected ? widget.selectedColor : AppColors.text;
+    final color = widget.selected
+        ? (widget.selectedColor ?? AppColors.primary)
+        : AppColors.text;
     return Opacity(
       opacity: widget.enabled ? 1 : 0.5,
       child: Focus(
@@ -685,7 +704,8 @@ class _IconToggleState extends State<_IconToggle> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: widget.selected
-                      ? widget.selectedColor.withValues(alpha: 0.2)
+                      ? (widget.selectedColor ?? AppColors.primary)
+                          .withValues(alpha: 0.2)
                       : AppColors.surfaceHigh,
                   border: Border.all(
                     color: widget.selected || _focused
@@ -699,6 +719,91 @@ class _IconToggleState extends State<_IconToggle> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bloc d'informations d'une extension `metadata` sur la fiche :
+/// notes (`ratings`), récompenses, recettes, classification d'origine.
+class ExtraInfo extends StatelessWidget {
+  const ExtraInfo({super.key, required this.extra});
+
+  final Map<String, dynamic> extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final ratings = (extra['ratings'] as List? ?? const []).whereType<Map>();
+    final awards = (extra['awards'] as Map?)?['display'];
+    final box = (extra['box_office'] as Map?)?['display'];
+    final cert = extra['certification'] as Map?;
+    final provider = '${extra['provider'] ?? extra['extension_id'] ?? ''}';
+    final label = extra['accessible_label'];
+    if (ratings.isEmpty && awards == null && box == null && cert == null) {
+      return const SizedBox.shrink();
+    }
+    return Semantics(
+      container: true,
+      label: label is String ? label : null,
+      child: Container(
+        key: ValueKey('details-extra-${extra['extension_id']}'),
+        margin: const EdgeInsets.only(top: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.extraFrom(provider),
+                style: AppText.label
+                    .copyWith(fontSize: AppText.label.fontSize! * 0.8)),
+            if (ratings.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final r in ratings)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.star_rounded,
+                          color: AppColors.accent, size: scaler.scale(26)),
+                      const SizedBox(width: 4),
+                      Text('${r['label']} ', style: AppText.label),
+                      Text('${r['display']}',
+                          style: AppText.label.copyWith(
+                              color: AppColors.text,
+                              fontWeight: FontWeight.w700)),
+                    ]),
+                ],
+              ),
+            ],
+            if (awards is String) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Row(children: [
+                Icon(Icons.emoji_events_rounded,
+                    color: AppColors.accent, size: scaler.scale(26)),
+                const SizedBox(width: 4),
+                Flexible(
+                    child: Text(awards,
+                        style: AppText.label.copyWith(color: AppColors.text))),
+              ]),
+            ],
+            if (box is String || cert != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                [
+                  if (box is String) l10n.boxOffice(box),
+                  if (cert != null) '${cert['system']} : ${cert['code']}',
+                ].join('   ·   '),
+                style: AppText.label,
+              ),
+            ],
+          ],
         ),
       ),
     );

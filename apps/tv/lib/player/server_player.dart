@@ -242,15 +242,23 @@ class PlaybackHost extends StatefulWidget {
   static Listenable? closedOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_PlaybackScope>()?.closed;
 
+  /// Tous les événements du cœur (`{"type", "data"}`) reçus par le canal
+  /// du lecteur : notifications et widgets des extensions, préférences…
+  /// Absent hors d'un [PlaybackHost].
+  static Stream<Map<String, dynamic>>? eventsOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PlaybackScope>()?.events;
+
   @override
   State<PlaybackHost> createState() => _PlaybackHostState();
 }
 
 /// Donne accès à [PlaybackHost.closedOf] sous l'hôte.
 class _PlaybackScope extends InheritedWidget {
-  const _PlaybackScope({required this.closed, required super.child});
+  const _PlaybackScope(
+      {required this.closed, required this.events, required super.child});
 
   final Listenable closed;
+  final Stream<Map<String, dynamic>> events;
 
   @override
   bool updateShouldNotify(_PlaybackScope old) => closed != old.closed;
@@ -413,6 +421,6 @@ class _PlaybackHostState extends State<PlaybackHost> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _PlaybackScope(closed: _closed, child: widget.child);
+  Widget build(BuildContext context) => _PlaybackScope(
+      closed: _closed, events: _link.events, child: widget.child);
 }

@@ -138,11 +138,22 @@ class MediaRows extends StatelessWidget {
     required this.baseUrl,
     this.autofocusFirst = false,
     this.onOpen,
+    this.order,
+    this.leading = const [],
+    this.trailing = const [],
   });
 
   final MediaList items;
   final String baseUrl;
   final MediaOpener? onOpen;
+
+  /// Ordre des rangées (champ `kind`), choisi par le thème. Les types
+  /// absents de la liste suivent, dans l'ordre par défaut.
+  final List<String>? order;
+
+  /// Au-dessus et en dessous des rangées (affiche à la une, widgets).
+  final List<Widget> leading;
+  final List<Widget> trailing;
 
   /// Donne le focus à la première affiche de la première rangée.
   final bool autofocusFirst;
@@ -158,15 +169,21 @@ class MediaRows extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final titles = sections(l10n);
+    final kinds = [
+      ...?order?.where(titles.containsKey),
+      ...titles.keys.where((k) => !(order?.contains(k) ?? false)),
+    ];
     final rows = [
-      for (final entry in sections(l10n).entries)
-        if (items.any((m) => m['kind'] == entry.key))
-          (entry.value, items.where((m) => m['kind'] == entry.key).toList()),
+      for (final kind in kinds)
+        if (items.any((m) => m['kind'] == kind))
+          (titles[kind]!, items.where((m) => m['kind'] == kind).toList()),
     ];
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          ...leading,
           for (final (i, (title, list)) in rows.indexed)
             _MediaRow(
               title: title,
@@ -175,6 +192,7 @@ class MediaRows extends StatelessWidget {
               autofocusFirst: autofocusFirst && i == 0,
               onOpen: onOpen,
             ),
+          ...trailing,
         ],
       ),
     );
