@@ -435,6 +435,11 @@ pub struct HomeSection {
 pub struct WidgetView {
     pub extension_id: String,
     pub name: String,
+    /// Carte renvoyée par l'extension (`render_widget`) : `title`,
+    /// `primary`, `secondary`, `progress`, `actions`… `null` si elle n'a
+    /// pas répondu à temps.
+    #[serde(default)]
+    pub content: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -762,6 +767,8 @@ pub struct ThemeList {
 pub struct ThemeView {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 // ----------------------------------------------------------------- sources
@@ -873,7 +880,22 @@ pub struct ExtensionView {
     pub status: ExtensionStatus,
     pub last_error: Option<String>,
     pub permissions: Vec<PermissionView>,
+    /// Valeurs des réglages. Un réglage `secret` est remplacé par `""`
+    /// (ou `"••••"` s'il est rempli) : jamais renvoyé en clair.
     pub settings: serde_json::Map<String, Value>,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub description: String,
+    /// Domaines joignables (permission `network`).
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Formulaire des réglages (libellé, type, options).
+    #[serde(default)]
+    pub settings_schema: Vec<crate::extension::SettingSpec>,
+    /// Version plus récente disponible dans le catalogue local.
+    #[serde(default)]
+    pub update_available: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -893,6 +915,8 @@ pub struct CatalogEntry {
     pub permissions: Vec<PermissionView>,
     pub path: String,
     pub installed_version: Option<String>,
+    #[serde(default)]
+    pub domains: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -969,6 +993,57 @@ pub enum Event {
         status: ExtensionStatus,
         message: Option<String>,
     },
+    /// Le widget d'une extension a changé : la TV le redemande.
+    #[serde(rename = "extension.widget")]
+    ExtensionWidget { extension_id: String },
+    /// Message pour l'utilisateur (extension, ou le media center à propos
+    /// d'une extension arrêtée).
+    #[serde(rename = "notification")]
+    Notification(NotificationView),
+}
+
+/// Notification affichée par la TV.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationView {
+    /// Extension à l'origine du message (ses boutons lui sont renvoyés).
+    pub extension_id: Option<String>,
+    pub title: String,
+    /// `info`, `warning` ou `error`.
+    pub level: String,
+    pub text: String,
+    #[serde(default)]
+    pub actions: Vec<NotificationAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationAction {
+    pub id: String,
+    pub label: String,
+}
+
+/// `POST /api/extensions/{id}/action` : bouton d'un widget ou d'une notification.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtensionActionRequest {
+    pub action: String,
+}
+
+/// Extension « source » active (rubrique Extensions de la TV).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceExtensionView {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceExtensionList {
+    pub sources: Vec<SourceExtensionView>,
+}
+
+/// `POST /api/extensions/{id}/play`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtensionPlayRequest {
+    pub item_id: String,
 }
 
 /// Ce qu'un client peut envoyer sur le WebSocket.
