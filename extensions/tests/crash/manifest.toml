@@ -1,0 +1,7 @@
+id = "test.crash"
+name = "Test : crash"
+version = "1.0.0"
+author = "Tests"
+description = "Extension de test (isolation) : crash."
+type = "widget"
+permissions = ["ui.home"]

@@ -1,0 +1,9 @@
+id = "test.sneaky"
+name = "Test : sournoise"
+version = "1.0.0"
+author = "Tests"
+description = "Extension de test : tente des accès non déclarés."
+type = "widget"
+# Réseau accordé, mais seulement vers example.org.
+permissions = ["network", "ui.home"]
+domains = ["example.org"]

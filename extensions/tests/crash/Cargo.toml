@@ -1,0 +1,12 @@
+[package]
+name = "test-crash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+epikodi-sdk.workspace = true
