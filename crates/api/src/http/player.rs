@@ -547,8 +547,9 @@ pub async fn report(
     if !r.position_s.is_finite() || r.position_s < 0.0 {
         return Err(ApiError::validation("position_s", "positive"));
     }
-    let (media_id, must_save) = {
+    let (media_id, must_save, previous, media) = {
         let mut p = lock(&state.player);
+        let previous = p.state.status;
         p.state.status = r.status;
         p.state.position_s = r.position_s;
         if r.duration_s.is_some() {
@@ -574,7 +575,13 @@ pub async fn report(
         if must_save {
             p.last_save = Some(Instant::now());
         }
-        (media_id, must_save)
+        // Hors médiathèque (source en ligne, lien envoyé à la télé) : genre
+        // `stream`, pour que les extensions comptent aussi ces vidéos.
+        let media = p.state.now_playing.as_ref().map(|n| match &n.media {
+            Some(m) => serde_json::json!({ "id": m.id, "kind": m.kind, "title": m.title }),
+            None => serde_json::json!({ "id": null, "kind": "stream", "title": n.title }),
+        });
+        (media_id, must_save, previous, media)
     };
     if let (Some(id), true) = (media_id, must_save) {
         let duration = lock(&state.player).state.duration_s;
@@ -587,10 +594,46 @@ pub async fn report(
         )
         .await?;
     }
+    // Extensions (permission playback.events) : un événement par
+    // changement de statut. « Fin » attend leur réponse : l'une d'elles
+    // (avec playback.control) peut empêcher d'enchaîner la suite.
+    if let Some(kind) = playback_event_kind(previous, r.status) {
+        let event = serde_json::json!({
+            "type": kind,
+            "media": media,
+            "position_s": r.position_s,
+            "duration_s": r.duration_s,
+        });
+        let host = state.extensions.clone();
+        if r.status == PlayerStatus::Ended {
+            let prevent = tokio::task::spawn_blocking(move || host.playback_event(&event))
+                .await
+                .unwrap_or(false);
+            if prevent {
+                return Ok(Json(stop_playback(&state)));
+            }
+        } else {
+            tokio::task::spawn_blocking(move || host.playback_event(&event));
+        }
+    }
     if r.status == PlayerStatus::Ended {
         return Ok(Json(advance(&state, true, true).await?));
     }
     Ok(Json(publish(&state)))
+}
+
+/// Événement de lecture envoyé aux extensions, s'il y en a un.
+fn playback_event_kind(previous: PlayerStatus, now: PlayerStatus) -> Option<&'static str> {
+    if previous == now {
+        return None;
+    }
+    match now {
+        PlayerStatus::Playing => Some("playback.started"),
+        PlayerStatus::Paused => Some("playback.paused"),
+        PlayerStatus::Ended => Some("playback.ended"),
+        PlayerStatus::Stopped => Some("playback.stopped"),
+        _ => None,
+    }
 }
 
 /// `POST /api/remote/input` : touche du pavé directionnel (relayée à la TV).
@@ -669,7 +712,7 @@ pub async fn text_input(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn start_cast(state: &AppState, title: String, uri: String) -> PlayerState {
+pub(crate) fn start_cast(state: &AppState, title: String, uri: String) -> PlayerState {
     let now_playing = NowPlaying {
         media: None,
         title,
