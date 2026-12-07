@@ -9,7 +9,7 @@ abstract final class AppTheme {
     final scheme = ColorScheme.dark(
       primary: AppColors.primary,
       onPrimary: AppColors.onPrimary,
-      secondary: AppColors.accent,
+      secondary: AppColors.primary,
       surface: AppColors.surface,
       onSurface: AppColors.text,
       error: AppColors.error,

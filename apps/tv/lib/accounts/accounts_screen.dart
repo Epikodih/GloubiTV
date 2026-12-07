@@ -386,7 +386,7 @@ class _AccountCard extends StatelessWidget {
                           ),
                   ),
                   // Le code PIN est indiqué par une icône, pas par la seule couleur.
-                  if (locked && !deleting)
+                  if (locked)
                     Positioned(
                       right: -avatarSize * 0.04,
                       bottom: -avatarSize * 0.04,
