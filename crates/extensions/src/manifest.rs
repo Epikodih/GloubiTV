@@ -65,7 +65,7 @@ pub(crate) mod tests {
             dir.join(MANIFEST_TOML),
             format!(
                 "id = \"{id}\"\nname = \"Météo\"\nversion = \"{version}\"\nauthor = \"Équipe\"\n\
-                 type = \"widget\"\npermissions = [{perms}]\n\n[settings]\ncity = \"Paris\"\nunits = 1\n"
+                 type = \"widget\"\npermissions = [{perms}]\ndomains = [\"open-meteo.com\"]\n\n[settings]\ncity = \"Paris\"\nunits = 1\n"
             ),
         )
         .unwrap();
