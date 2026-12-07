@@ -17,6 +17,7 @@ pub mod profile;
 pub mod protocol;
 pub mod queue;
 pub mod source;
+pub mod theme;
 
 pub use error::{DomainError, DomainResult};
 
