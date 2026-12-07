@@ -23,8 +23,14 @@ use epikodi_domain::{DomainResult, Id};
 use epikodi_storage::cache::FsImageCache;
 use epikodi_storage::Store;
 
+use epikodi_domain::ports::ExtensionRepo;
+use epikodi_extensions::host::{ExtensionHost, UreqFetch};
+use epikodi_extensions::runtime::Limits;
+use epikodi_extensions::wasm::WasmRuntime;
+
 use crate::auth::pairing::{PairingConfig, PairingManager};
 use crate::error::{ApiError, ApiResult};
+use crate::ext_host::{ApiHostServices, ExtensionProvider};
 use crate::http::player::PlayerRuntime;
 
 /// Réglages de l'API.
@@ -74,6 +80,11 @@ impl ApiConfig {
         self.data_dir.join("extensions")
     }
 
+    /// Données propres à chaque extension (`storage`).
+    pub fn extension_data_dir(&self) -> PathBuf {
+        self.data_dir.join("extension-data")
+    }
+
     pub fn cast_dir(&self) -> PathBuf {
         self.data_dir.join("cast")
     }
@@ -120,6 +131,9 @@ pub struct Inner {
     pub providers: Vec<Arc<dyn MetadataProvider>>,
     pub images: Arc<FsImageCache>,
     pub clock: Clock,
+    /// Extensions actives (sandbox WASM).
+    pub extensions: ExtensionHost,
+    ext_services: Arc<ApiHostServices>,
 }
 
 #[derive(Clone)]
@@ -148,7 +162,18 @@ impl AppState {
         let (events, _) = broadcast::channel(256);
         let (tv_changed, _) = watch::channel(0);
         let images = Arc::new(FsImageCache::new(config.cache_dir()));
-        Self(Arc::new(Inner {
+        let ext_services = Arc::new(ApiHostServices::new());
+        let extensions = ExtensionHost::new(
+            Arc::new(WasmRuntime::default()),
+            ext_services.clone(),
+            Arc::new(UreqFetch::new(concat!(
+                "MediaCenterExtensions/",
+                env!("CARGO_PKG_VERSION")
+            ))),
+            config.extension_data_dir(),
+            Limits::default(),
+        );
+        let state = Self(Arc::new(Inner {
             pairing: Mutex::new(PairingManager::new(config.pairing)),
             config,
             store: Mutex::new(None),
@@ -164,14 +189,20 @@ impl AppState {
             providers,
             images,
             clock: Arc::new(Utc::now),
-        }))
+            extensions,
+            ext_services,
+        }));
+        state.ext_services.attach(&state.0);
+        state
     }
 
     /// Comme [`AppState::new`], avec une horloge choisie (tests).
     pub fn with_clock(self, clock: Clock) -> Self {
         let inner =
             Arc::try_unwrap(self.0).unwrap_or_else(|_| panic!("with_clock avant tout partage"));
-        Self(Arc::new(Inner { clock, ..inner }))
+        let state = Self(Arc::new(Inner { clock, ..inner }));
+        state.ext_services.attach(&state.0);
+        state
     }
 
     /// Ouvre la base. Au démarrage, aucun profil n'est actif : un compte non
@@ -186,8 +217,37 @@ impl AppState {
             p.state.shuffle = app.shuffle;
             p.state.repeat = app.repeat_mode;
         }
+        let extensions = store.list_extensions()?;
         *lock(&self.store) = Some(store);
+        // Les extensions activées démarrent avec le media center.
+        self.extensions.sync(&extensions);
         Ok(())
+    }
+
+    /// Exécute `f` avec la base, sur le fil courant (fils des extensions,
+    /// jamais depuis le fil async).
+    pub fn db_sync<T>(&self, f: impl FnOnce(&Store) -> ApiResult<T>) -> ApiResult<T> {
+        let guard = lock(&self.store);
+        let store = guard.as_ref().ok_or_else(ApiError::starting)?;
+        f(store)
+    }
+
+    /// Aligne les extensions actives sur la base (après une installation,
+    /// une mise à jour, une (dés)activation, un changement de réglages).
+    pub async fn sync_extensions(&self) -> ApiResult<()> {
+        let list = self.db(|s| Ok(s.list_extensions()?)).await?;
+        let host = self.extensions.clone();
+        tokio::task::spawn_blocking(move || host.sync(&list))
+            .await
+            .map_err(ApiError::internal)
+    }
+
+    /// Fournisseurs d'informations : ceux du cœur, puis les extensions
+    /// `metadata` actives.
+    pub fn all_providers(&self) -> Vec<Arc<dyn MetadataProvider>> {
+        let mut list = self.providers.clone();
+        list.extend(ExtensionProvider::all(&self.extensions));
+        list
     }
 
     pub fn is_ready(&self) -> bool {

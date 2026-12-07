@@ -11,6 +11,7 @@ pub mod profiles;
 pub mod queue;
 pub mod session;
 pub mod sources;
+pub mod themes;
 pub mod tv;
 
 use axum::extract::DefaultBodyLimit;
@@ -54,7 +55,9 @@ pub fn routes() -> Router<AppState> {
             "/api/me/preferences",
             get(library::get_preferences).patch(library::patch_preferences),
         )
-        .route("/api/themes", get(library::themes))
+        .route("/api/themes", get(themes::list))
+        .route("/api/themes/:id", get(themes::get))
+        .route("/api/themes/:id/files/*path", get(themes::file))
         .route("/api/devices", get(devices::list))
         .route("/api/devices/:id", delete(devices::revoke))
         // médiathèque
@@ -66,6 +69,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/media/continue", get(media::continue_watching))
         .route("/api/media/:id", get(media::detail).patch(media::edit))
         .route("/api/media/:id/poster", get(media::poster))
+        .route("/api/media/:id/extra", get(extensions::media_extra))
         .route("/api/media/:id/next", get(media::next))
         .route("/api/media/:id/matches", get(media::matches))
         .route("/api/media/:id/match", post(media::apply_match))
@@ -141,6 +145,13 @@ pub fn routes() -> Router<AppState> {
             get(extensions::list).post(extensions::install),
         )
         .route("/api/extensions/catalog", get(extensions::catalog))
+        .route("/api/extensions/sources", get(extensions::sources))
+        .route("/api/extensions/:id/browse", get(extensions::browse))
+        .route("/api/extensions/:id/search", get(extensions::search))
+        .route("/api/extensions/:id/item", get(extensions::item))
+        .route("/api/extensions/:id/play", post(extensions::play))
+        .route("/api/extensions/:id/widget", get(extensions::widget))
+        .route("/api/extensions/:id/action", post(extensions::action))
         .route("/api/extensions/inspect", post(extensions::inspect))
         .route(
             "/api/extensions/:id",

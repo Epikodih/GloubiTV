@@ -1,5 +1,11 @@
 //! Extensions : catalogue local, installation (permissions acceptées),
-//! réglages, activation, mise à jour, désinstallation — à chaud.
+//! réglages, activation, mise à jour, désinstallation — à chaud — puis ce
+//! que les extensions actives apportent : parcours d'une source, lecture,
+//! widgets, informations supplémentaires sur une fiche.
+//!
+//! Les appels aux extensions passent par `spawn_blocking` (chacune tourne
+//! dans son propre fil, avec un délai maximal) et jamais pendant que la
+//! base est verrouillée.
 
 use std::path::PathBuf;
 
@@ -7,18 +13,24 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use serde_json::{json, Map, Value};
 
-use epikodi_domain::extension::{Extension, Manifest};
-use epikodi_domain::ports::ExtensionRepo;
+use epikodi_domain::extension::{
+    parse_version, Extension, ExtensionType, Manifest, Permission, SettingKind,
+};
+use epikodi_domain::parental::Visibility;
+use epikodi_domain::ports::{ExtensionRepo, MediaRepo};
 use epikodi_domain::protocol::{
-    CatalogEntry, Event, ExtensionCatalog, ExtensionList, ExtensionView, InstallExtensionRequest,
-    UpdateExtensionRequest,
+    CatalogEntry, Event, ExtensionActionRequest, ExtensionCatalog, ExtensionList,
+    ExtensionPlayRequest, ExtensionView, InstallExtensionRequest, PlayerState, SourceExtensionList,
+    SourceExtensionView, UpdateExtensionRequest,
 };
 use epikodi_extensions::lifecycle::ExtensionManager;
+use epikodi_extensions::runtime::RuntimeError;
 
 use crate::auth::Ctx;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::JsonBody;
+use crate::extract::{JsonBody, PathId, QueryParams};
 use crate::state::AppState;
 use crate::views;
 
@@ -37,6 +49,7 @@ fn catalog_entry(
         permissions: views::permission_views(&m.permissions, |_| false),
         path: path.to_string_lossy().into_owned(),
         installed_version: installed.map(|e| e.version.clone()),
+        domains: m.domains.clone(),
     }
 }
 
@@ -48,13 +61,40 @@ fn notify(state: &AppState, e: &Extension) {
     });
 }
 
+/// Paquets du catalogue local (dossiers, `.zip`, `.mcx`).
+async fn catalog_manifests(state: &AppState) -> Vec<(PathBuf, Manifest)> {
+    let Some(dir) = state.config.extensions_catalog.clone() else {
+        return Vec::new();
+    };
+    let install_dir = state.config.extensions_dir();
+    let st = state.clone();
+    tokio::task::spawn_blocking(move || {
+        st.db_sync(|s| Ok(ExtensionManager::new(s, install_dir).catalog(&dir)))
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// `GET /api/extensions`
 pub async fn list(ctx: Ctx, State(state): State<AppState>) -> ApiResult<Json<ExtensionList>> {
     ctx.profile()?;
     let list = state.db(|s| Ok(s.list_extensions()?)).await?;
-    Ok(Json(ExtensionList {
-        extensions: list.iter().map(views::extension_view).collect(),
-    }))
+    let catalog = catalog_manifests(&state).await;
+    let extensions = list
+        .iter()
+        .map(|e| {
+            let mut v = views::extension_view(e);
+            v.update_available = catalog
+                .iter()
+                .find(|(_, m)| {
+                    m.id == e.id && parse_version(&m.version) > parse_version(&e.version)
+                })
+                .map(|(_, m)| m.version.clone());
+            v
+        })
+        .collect();
+    Ok(Json(ExtensionList { extensions }))
 }
 
 /// `GET /api/extensions/{id}`
@@ -76,23 +116,13 @@ pub async fn get(
 /// `GET /api/extensions/catalog` : paquets du catalogue local.
 pub async fn catalog(ctx: Ctx, State(state): State<AppState>) -> ApiResult<Json<ExtensionCatalog>> {
     ctx.admin()?;
-    let Some(dir) = state.config.extensions_catalog.clone() else {
-        return Ok(Json(ExtensionCatalog { extensions: vec![] }));
-    };
-    let install_dir = state.config.extensions_dir();
-    let entries = state
-        .db(move |s| {
-            let mgr = ExtensionManager::new(s, install_dir);
-            let installed = s.list_extensions()?;
-            Ok(mgr
-                .catalog(&dir)
-                .iter()
-                .map(|(p, m)| catalog_entry(p, m, installed.iter().find(|e| e.id == m.id)))
-                .collect())
-        })
-        .await?;
+    let manifests = catalog_manifests(&state).await;
+    let installed = state.db(|s| Ok(s.list_extensions()?)).await?;
     Ok(Json(ExtensionCatalog {
-        extensions: entries,
+        extensions: manifests
+            .iter()
+            .map(|(p, m)| catalog_entry(p, m, installed.iter().find(|e| e.id == m.id)))
+            .collect(),
     }))
 }
 
@@ -106,7 +136,7 @@ fn package_path(raw: &str) -> ApiResult<PathBuf> {
     if raw.trim().is_empty() || !p.exists() {
         return Err(ApiError::validation(
             "path",
-            "dossier ou .zip introuvable sur le media center",
+            "dossier, .zip ou .mcx introuvable sur le media center",
         ));
     }
     Ok(p)
@@ -131,7 +161,8 @@ pub async fn inspect(
     Ok(Json(entry))
 }
 
-/// `POST /api/extensions` (201) : installe, avec les permissions acceptées.
+/// `POST /api/extensions` (201) : installe, avec les permissions acceptées,
+/// et démarre l'extension tout de suite.
 pub async fn install(
     ctx: Ctx,
     State(state): State<AppState>,
@@ -145,11 +176,12 @@ pub async fn install(
             Ok(ExtensionManager::new(s, install_dir).install(&path, &req.accept_permissions)?)
         })
         .await?;
+    state.sync_extensions().await?;
     notify(&state, &e);
     Ok((StatusCode::CREATED, Json(views::extension_view(&e))))
 }
 
-/// `POST /api/extensions/{id}/update` : nouvelle version.
+/// `POST /api/extensions/{id}/update` : nouvelle version, remplacée à chaud.
 pub async fn update_package(
     ctx: Ctx,
     State(state): State<AppState>,
@@ -169,11 +201,13 @@ pub async fn update_package(
                 )?)
             })
             .await?;
+    state.sync_extensions().await?;
     notify(&state, &e);
     Ok(Json(views::extension_view(&e)))
 }
 
 /// `PATCH /api/extensions/{id}` : activer / désactiver, réglages.
+/// Un secret renvoyé masqué (`••••••••`) est laissé tel quel.
 pub async fn update(
     ctx: Ctx,
     State(state): State<AppState>,
@@ -189,7 +223,25 @@ pub async fn update(
                 ApiError::not_found("extension_not_found", "Extension introuvable.")
             })?;
             if let Some(settings) = &req.settings {
-                e = mgr.set_settings(&id, settings)?;
+                let secrets: Vec<String> = epikodi_extensions::manifest::load_manifest(
+                    std::path::Path::new(&e.install_path),
+                )
+                .map(|m| {
+                    m.setting_specs
+                        .into_iter()
+                        .filter(|s| s.kind == SettingKind::Secret)
+                        .map(|s| s.key)
+                        .collect()
+                })
+                .unwrap_or_default();
+                let changes: Map<String, Value> = settings
+                    .iter()
+                    .filter(|(k, v)| {
+                        !(secrets.contains(k) && v.as_str() == Some(views::SECRET_MASK))
+                    })
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                e = mgr.set_settings(&id, &changes)?;
             }
             if let Some(enabled) = req.enabled {
                 e = mgr.set_enabled(&id, enabled)?;
@@ -197,20 +249,339 @@ pub async fn update(
             Ok(e)
         })
         .await?;
+    state.sync_extensions().await?;
     notify(&state, &e);
+    state.emit(Event::ExtensionWidget {
+        extension_id: e.id.clone(),
+    });
     Ok(Json(views::extension_view(&e)))
 }
 
-/// `DELETE /api/extensions/{id}` (204)
+#[derive(Debug, Default, Deserialize)]
+pub struct UninstallQuery {
+    /// Garder les données de l'extension (pour une réinstallation).
+    #[serde(default)]
+    pub keep_data: bool,
+}
+
+/// `DELETE /api/extensions/{id}` (204) : arrête et supprime l'extension,
+/// et ses données sauf `?keep_data=true`.
 pub async fn uninstall(
     ctx: Ctx,
     State(state): State<AppState>,
     Path(id): Path<String>,
+    QueryParams(q): QueryParams<UninstallQuery>,
 ) -> ApiResult<StatusCode> {
     ctx.admin()?;
     let install_dir = state.config.extensions_dir();
+    let id2 = id.clone();
     state
-        .db(move |s| Ok(ExtensionManager::new(s, install_dir).uninstall(&id)?))
+        .db(move |s| Ok(ExtensionManager::new(s, install_dir).uninstall(&id2)?))
         .await?;
+    state.sync_extensions().await?;
+    if !q.keep_data {
+        // `id` est validé par le manifeste (pas de « / » ni « .. »).
+        let data = state.config.extension_data_dir().join(format!("{id}.json"));
+        let _ = tokio::fs::remove_file(data).await;
+    }
+    state.emit(Event::ExtensionWidget { extension_id: id });
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ------------------------------------------------- appels aux extensions
+
+/// Appelle une extension active hors du fil async.
+async fn call_ext(state: &AppState, id: &str, function: &str, input: Value) -> ApiResult<Value> {
+    let host = state.extensions.clone();
+    let (id, function) = (id.to_string(), function.to_string());
+    tokio::task::spawn_blocking(move || {
+        let mut out = host.call(&id, &function, input)?;
+        // Vignettes, affiches, liens : seulement vers ce que l'extension a
+        // le droit de joindre (sinon les apps les chargeraient à sa place).
+        if let Some(r) = host.get(&id) {
+            epikodi_extensions::permissions::scrub_urls(
+                &mut out,
+                r.allows(Permission::Network),
+                &r.manifest.domains,
+            );
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(runtime_error)
+}
+
+fn runtime_error(e: RuntimeError) -> ApiError {
+    match e {
+        RuntimeError::Load(m) if m.contains("inactive") => {
+            ApiError::not_found("extension_inactive", "Extension inactive ou désactivée.")
+        }
+        RuntimeError::MissingFunction(f) => ApiError::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "extension_unsupported",
+            format!("L'extension ne propose pas « {f} »."),
+        ),
+        RuntimeError::Extension(m) => ApiError::new(StatusCode::BAD_GATEWAY, "extension_error", m),
+        e => ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "extension_failed",
+            format!("L'extension a été arrêtée : {e}"),
+        ),
+    }
+}
+
+/// Extension active d'un type donné, sinon 404.
+fn running_of(
+    state: &AppState,
+    id: &str,
+    kind: ExtensionType,
+) -> ApiResult<std::sync::Arc<epikodi_extensions::host::Running>> {
+    state
+        .extensions
+        .get(id)
+        .filter(|r| r.ext.kind == kind)
+        .ok_or_else(|| {
+            ApiError::not_found("extension_inactive", "Extension inactive ou désactivée.")
+        })
+}
+
+/// Le catalogue d'une source externe n'est pas classifié : les profils
+/// restreints (enfants, invité) n'y ont pas accès, comme pour un média
+/// sans classification.
+fn unrestricted(ctx: &Ctx) -> ApiResult<()> {
+    if ctx.visibility()? == Visibility::All {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "content_restricted",
+            "Contenu non classifié : réservé aux profils sans restriction.",
+        ))
+    }
+}
+
+/// `GET /api/extensions/sources` : extensions « source » actives.
+pub async fn sources(
+    ctx: Ctx,
+    State(state): State<AppState>,
+) -> ApiResult<Json<SourceExtensionList>> {
+    ctx.profile()?;
+    let restricted = ctx.visibility()? != Visibility::All;
+    let sources = if restricted {
+        Vec::new()
+    } else {
+        state
+            .extensions
+            .of_kind(ExtensionType::Source)
+            .iter()
+            .map(|r| SourceExtensionView {
+                id: r.ext.id.clone(),
+                name: r.ext.name.clone(),
+                description: r.manifest.description.clone(),
+            })
+            .collect()
+    };
+    Ok(Json(SourceExtensionList { sources }))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct BrowseQuery {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+    #[serde(default)]
+    pub item_id: Option<String>,
+}
+
+fn short(s: Option<String>, max: usize) -> ApiResult<String> {
+    let s = s.unwrap_or_default();
+    if s.chars().count() > max {
+        return Err(ApiError::validation(
+            "query",
+            format!("{max} caractères au plus"),
+        ));
+    }
+    Ok(s)
+}
+
+/// `GET /api/extensions/{id}/browse?path=/&page=1` : dossiers ou médias.
+pub async fn browse(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    QueryParams(q): QueryParams<BrowseQuery>,
+) -> ApiResult<Json<Value>> {
+    unrestricted(&ctx)?;
+    running_of(&state, &id, ExtensionType::Source)?;
+    let path = short(q.path.or(Some("/".into())), 300)?;
+    let page = q.page.unwrap_or(1).clamp(1, 1000);
+    let out = call_ext(
+        &state,
+        &id,
+        "list_items",
+        json!({ "path": path, "page": page }),
+    )
+    .await?;
+    Ok(Json(out))
+}
+
+/// `GET /api/extensions/{id}/search?q=…&page=1`
+pub async fn search(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    QueryParams(q): QueryParams<BrowseQuery>,
+) -> ApiResult<Json<Value>> {
+    unrestricted(&ctx)?;
+    running_of(&state, &id, ExtensionType::Source)?;
+    let query = short(q.q, 200)?;
+    let page = q.page.unwrap_or(1).clamp(1, 1000);
+    let out = call_ext(
+        &state,
+        &id,
+        "search",
+        json!({ "query": query, "page": page }),
+    )
+    .await?;
+    Ok(Json(out))
+}
+
+/// `GET /api/extensions/{id}/item?item_id=…` : fiche d'un élément.
+pub async fn item(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    QueryParams(q): QueryParams<BrowseQuery>,
+) -> ApiResult<Json<Value>> {
+    unrestricted(&ctx)?;
+    running_of(&state, &id, ExtensionType::Source)?;
+    let item_id = short(q.item_id, 200)?;
+    let out = call_ext(&state, &id, "get_item", json!({ "id": item_id })).await?;
+    Ok(Json(out))
+}
+
+/// `POST /api/extensions/{id}/play` : l'extension donne l'URL du flux, le
+/// cœur la fait lire par la TV. L'URL doit viser un domaine déclaré par
+/// l'extension (jamais un fichier local ni le réseau local).
+pub async fn play(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    JsonBody(req): JsonBody<ExtensionPlayRequest>,
+) -> ApiResult<Json<PlayerState>> {
+    unrestricted(&ctx)?;
+    let running = running_of(&state, &id, ExtensionType::Source)?;
+    let item_id = short(Some(req.item_id), 200)?;
+    let out = call_ext(&state, &id, "resolve_stream", json!({ "id": item_id })).await?;
+    let url = out["url"].as_str().unwrap_or("").to_string();
+    let allowed = url.len() <= 2048
+        && !url.contains(char::is_whitespace)
+        && epikodi_extensions::permissions::check_outbound_url(&url).is_ok()
+        && epikodi_extensions::permissions::check_domain(&url, &running.manifest.domains).is_ok();
+    if !allowed {
+        tracing::warn!(extension = %id, "flux refusé : {url}");
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "extension_error",
+            "Adresse du flux refusée.",
+        ));
+    }
+    let title = out["title"]
+        .as_str()
+        .unwrap_or(&running.ext.name)
+        .chars()
+        .take(200)
+        .collect();
+    Ok(Json(crate::http::player::start_cast(&state, title, url)))
+}
+
+/// Carte d'un widget (`render_widget`), `None` si l'extension ne répond pas.
+pub async fn render_widget(state: &AppState, id: &str) -> Option<Value> {
+    match call_ext(state, id, "render_widget", Value::Null).await {
+        Ok(v) if v.is_object() => Some(v),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::debug!(extension = %id, "widget : {}", e.message);
+            None
+        }
+    }
+}
+
+/// `GET /api/extensions/{id}/widget`
+pub async fn widget(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    ctx.profile()?;
+    let r = state
+        .extensions
+        .get(&id)
+        .filter(|r| r.allows(Permission::UiHome))
+        .ok_or_else(|| ApiError::not_found("extension_inactive", "Widget indisponible."))?;
+    let card = call_ext(&state, &r.ext.id, "render_widget", Value::Null).await?;
+    Ok(Json(card))
+}
+
+/// `POST /api/extensions/{id}/action` : bouton d'un widget ou d'une
+/// notification. Renvoie la carte du widget à jour.
+pub async fn action(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    JsonBody(req): JsonBody<ExtensionActionRequest>,
+) -> ApiResult<Json<Value>> {
+    ctx.profile()?;
+    if req.action.is_empty() || req.action.len() > 64 {
+        return Err(ApiError::validation("action", "1 à 64 caractères"));
+    }
+    if state.extensions.get(&id).is_none() {
+        return Err(ApiError::not_found(
+            "extension_inactive",
+            "Extension inactive.",
+        ));
+    }
+    let out = call_ext(&state, &id, "on_action", json!({ "action": req.action })).await?;
+    state.emit(Event::ExtensionWidget { extension_id: id });
+    Ok(Json(out))
+}
+
+/// `GET /api/media/{id}/extra` : informations ajoutées par les extensions
+/// `metadata` (notes, récompenses…). Une extension lente ou en panne est
+/// simplement absente de la liste.
+pub async fn media_extra(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    PathId(media_id): PathId,
+) -> ApiResult<Json<Value>> {
+    let vis = ctx.visibility()?;
+    let (m, details) = state
+        .db(move |s| {
+            let m = s
+                .get_visible_media(media_id, vis)?
+                .ok_or_else(|| ApiError::not_found("media_not_found", "Média introuvable."))?;
+            Ok((m, s.get_details(media_id)?.unwrap_or_default()))
+        })
+        .await?;
+    let media = json!({
+        "id": m.id, "kind": m.kind, "title": m.title, "year": m.year,
+        "details": { "external_ids": details.external_ids },
+    });
+    let mut extra = Vec::new();
+    for r in state.extensions.of_kind(ExtensionType::Metadata) {
+        match call_ext(&state, &r.ext.id, "details", json!({ "media": media })).await {
+            Ok(v) if v.is_object() => {
+                let mut v = v;
+                v["extension_id"] = json!(r.ext.id);
+                extra.push(v);
+            }
+            Ok(_) => {}
+            Err(e) => tracing::debug!(extension = %r.ext.id, "details : {}", e.message),
+        }
+    }
+    Ok(Json(json!({ "media_id": media_id, "extra": extra })))
 }
