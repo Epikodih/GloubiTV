@@ -144,7 +144,7 @@ class _MaskPainter extends CustomPainter {
     final window = RRect.fromRectAndRadius(
       Rect.fromCenter(
           center: size.center(Offset.zero), width: side, height: side),
-      const Radius.circular(AppRadius.lg),
+      Radius.circular(AppRadius.lg),
     );
     final path = Path()
       ..fillType = PathFillType.evenOdd

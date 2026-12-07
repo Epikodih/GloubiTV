@@ -129,12 +129,12 @@ class _InfoScreenState extends State<InfoScreen> {
                   icon: Icons.smartphone_rounded,
                   label: l10n.infoPhone,
                   value: widget.pairing.deviceName),
-              const Divider(color: AppColors.surfaceHigh, height: 1),
+              Divider(color: AppColors.surfaceHigh, height: 1),
               _Row(
                   icon: Icons.person_rounded,
                   label: l10n.infoProfile,
                   value: profile),
-              const Divider(color: AppColors.surfaceHigh, height: 1),
+              Divider(color: AppColors.surfaceHigh, height: 1),
               _Row(
                   icon: Icons.info_outline_rounded,
                   label: l10n.infoVersion,

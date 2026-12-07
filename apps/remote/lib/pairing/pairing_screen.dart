@@ -530,7 +530,7 @@ class ServerLine extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.dns_rounded, size: 16, color: AppColors.textMuted),
+        Icon(Icons.dns_rounded, size: 16, color: AppColors.textMuted),
         const SizedBox(width: 6),
         Flexible(
           child: Text(

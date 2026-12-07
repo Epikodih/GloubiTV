@@ -3,19 +3,21 @@ import 'package:flutter/material.dart';
 import 'gloubi.dart';
 import 'tokens.dart';
 
-/// Identité visuelle GloubiTV : dégradé bleu → violet.
+/// Identité visuelle : dégradé de la couleur principale vers l'accent du
+/// thème actif (bleu → violet pour « Nuit »).
 /// Les couleurs de base (fond, texte, focus) restent dans [AppColors].
 abstract final class AppBrand {
-  static const violet = Color(0xFF8B6CFF);
+  /// Deuxième couleur du dégradé (accent du thème).
+  static Color get violet => AppColors.accent;
 
-  static const gradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [AppColors.primary, violet],
-  );
+  static LinearGradient get gradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [AppColors.primary, AppColors.accent],
+      );
 
-  /// Halo violet semi-transparent (~35 %) pour les ombres colorées.
-  static const glow = Color(0x598B6CFF);
+  /// Halo semi-transparent (~35 %) pour les ombres colorées.
+  static Color get glow => AppColors.accent.withAlpha(0x59);
 }
 
 /// Logo complet : Gloubi (image fixe) + mot-symbole « Gloubi » (léger) « TV » (gras, dégradé).
@@ -97,7 +99,7 @@ class BrandBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: AppColors.background),
+        ColoredBox(color: AppColors.background),
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
