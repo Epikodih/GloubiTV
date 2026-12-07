@@ -21,22 +21,41 @@ type Job = (String, Value, mpsc::Sender<Result<Value, RuntimeError>>);
 
 /// Pont vers l'hôte qui vérifie les permissions avant chaque appel.
 pub struct GuardedHost<H: HostBridge> {
+    extension_id: String,
     grants: Grants,
+    /// Domaines déclarés dans le manifeste (permission `network`).
+    domains: Vec<String>,
     inner: H,
 }
 
 impl<H: HostBridge> GuardedHost<H> {
     pub fn new(grants: Grants, inner: H) -> Self {
-        Self { grants, inner }
+        Self {
+            extension_id: String::new(),
+            grants,
+            domains: Vec::new(),
+            inner,
+        }
+    }
+
+    /// Limite les requêtes réseau à ces domaines (et leurs sous-domaines).
+    pub fn with_domains(mut self, extension_id: &str, domains: Vec<String>) -> Self {
+        self.extension_id = extension_id.to_string();
+        self.domains = domains;
+        self
     }
 }
 
 impl<H: HostBridge> HostBridge for GuardedHost<H> {
     fn call(&mut self, call: HostCall) -> Result<Value, RuntimeError> {
-        check(&self.grants, &call).map_err(|e| RuntimeError::PermissionDenied(e.to_string()))?;
+        let denied = |e: crate::ExtensionError, call: &HostCall| {
+            tracing::warn!(extension = %self.extension_id, ?call, "appel refusé : {e}");
+            RuntimeError::PermissionDenied(e.to_string())
+        };
+        check(&self.grants, &call).map_err(|e| denied(e, &call))?;
         if let HostCall::HttpGet { url } = &call {
-            crate::permissions::check_outbound_url(url)
-                .map_err(|e| RuntimeError::PermissionDenied(e.to_string()))?;
+            crate::permissions::check_outbound_url(url).map_err(|e| denied(e, &call))?;
+            crate::permissions::check_domain(url, &self.domains).map_err(|e| denied(e, &call))?;
         }
         self.inner.call(call)
     }
@@ -85,7 +104,10 @@ impl Supervisor {
                         .unwrap_or_else(|| "panique".into());
                     Err(RuntimeError::Trap(msg))
                 });
-                let fatal = matches!(&result, Err(RuntimeError::Trap(_)));
+                let fatal = matches!(
+                    &result,
+                    Err(RuntimeError::Trap(_) | RuntimeError::OutOfMemory | RuntimeError::Timeout)
+                );
                 let _ = reply.send(result);
                 if fatal {
                     break; // l'instance n'est plus fiable : on la jette
@@ -123,8 +145,20 @@ impl Supervisor {
                 self.failures = 0;
                 Ok(v)
             }
-            Ok(Err(e @ RuntimeError::MissingFunction(_)))
-            | Ok(Err(e @ RuntimeError::PermissionDenied(_))) => Err(e),
+            Ok(Err(
+                e @ (RuntimeError::MissingFunction(_)
+                | RuntimeError::PermissionDenied(_)
+                | RuntimeError::Extension(_)),
+            )) => {
+                self.failures = 0;
+                Err(e)
+            }
+            Ok(Err(e @ RuntimeError::Timeout)) => {
+                // Carburant épuisé : boucle infinie, instance arrêtée net.
+                self.jobs = None;
+                self.stop(ExtensionStatus::Crashed, "bloquée (trop de calculs)".into());
+                Err(e)
+            }
             Ok(Err(e @ (RuntimeError::Trap(_) | RuntimeError::OutOfMemory))) => {
                 // instance jetée : arrêt immédiat
                 self.jobs = None;
@@ -203,7 +237,10 @@ mod tests {
                     Ok(Value::Null)
                 }
                 "error" => Err(RuntimeError::Load("erreur passagère".into())),
-                "read_library" => host.call(HostCall::LibrarySearch { query: "x".into() }),
+                "read_library" => host.call(HostCall::LibrarySearch {
+                    query: "x".into(),
+                    limit: None,
+                }),
                 "fetch_local" => host.call(HostCall::HttpGet {
                     url: "http://192.168.1.1".into(),
                 }),
