@@ -12,7 +12,11 @@ enum LibrarySection {
   movies,
   series,
   music,
-  podcasts;
+  podcasts,
+
+  /// Catalogue des extensions « source » (Internet Archive…), réservé aux
+  /// comptes sans restriction.
+  online;
 
   /// Valeur du paramètre `kind` (catégories).
   String? get kind => switch (this) {
@@ -45,6 +49,7 @@ enum LibrarySection {
         series => Icons.tv_rounded,
         music => Icons.music_note_rounded,
         podcasts => Icons.podcasts_rounded,
+        online => Icons.cloud_rounded,
       };
 
   String label(AppLocalizations l10n) => switch (this) {
@@ -56,6 +61,7 @@ enum LibrarySection {
         series => l10n.sectionSeries,
         music => l10n.sectionMusic,
         podcasts => l10n.sectionPodcasts,
+        online => l10n.navOnline,
       };
 
   /// Message quand la liste est vide.

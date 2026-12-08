@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,12 @@ import 'subtitle_style.dart';
 /// [PlaybackState] : l'écran n'a qu'une valeur à écouter.
 class MediaKitEngine extends PlaybackEngine {
   MediaKitEngine() : _player = Player() {
-    _video = VideoController(_player);
+    _video = VideoController(
+      _player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: !softwareVideo,
+      ),
+    );
     final s = _player.stream;
     _subscriptions = [
       s.playing.listen((v) => _update((st) => st.copyWith(playing: v))),
@@ -28,6 +34,39 @@ class MediaKitEngine extends PlaybackEngine {
       s.error.listen((v) => _update((st) => st.copyWith(error: v))),
     ];
   }
+
+  /// L'app tourne-t-elle sous WSL (Linux dans Windows, affichage WSLg) ?
+  static final bool _wsl = () {
+    if (!Platform.isLinux) return false;
+    try {
+      return File('/proc/version')
+          .readAsStringSync()
+          .toLowerCase()
+          .contains('microsoft');
+    } catch (_) {
+      return false;
+    }
+  }();
+
+  /// Rendu vidéo sans carte graphique : sous WSL, l'OpenGL de WSLg fait
+  /// planter libmpv à l'ouverture de la vidéo. Forçable avec la variable
+  /// `GLOUBITV_SOFTWARE_VIDEO=1` (ou `0` pour l'interdire).
+  static final bool softwareVideo = () {
+    final forced = Platform.environment['GLOUBITV_SOFTWARE_VIDEO'];
+    if (forced != null) return forced == '1';
+    return _wsl;
+  }();
+
+  /// Sous WSL, la sortie son par défaut (PipeWire) bloque libmpv après une
+  /// pause : on passe par le serveur PulseAudio de WSLg.
+  late final Future<void> _audioReady = () async {
+    final native = _player.platform;
+    if (!_wsl || native is! NativePlayer) return;
+    // Seulement l'initialisation de mpv : attendre aussi celle de la vidéo
+    // bloquerait la toute première ouverture.
+    await native.waitForPlayerInitialization;
+    await native.setProperty('ao', 'pulse', waitForInitialization: false);
+  }();
 
   final Player _player;
   late final VideoController _video;
@@ -68,6 +107,7 @@ class MediaKitEngine extends PlaybackEngine {
   Future<void> open(PlaybackSource source) async {
     // Nouveau média : on repart d'un état vierge (pas d'ancienne erreur).
     _update((_) => const PlaybackState());
+    await _audioReady;
     final media = Media(source.uri, httpHeaders: source.headers);
     if (source.start <= Duration.zero) {
       await _player.open(media);

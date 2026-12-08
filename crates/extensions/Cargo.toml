@@ -13,7 +13,10 @@ toml.workspace = true
 zip.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+wasmi.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 epikodi-storage.workspace = true
 tempfile.workspace = true
+wat.workspace = true

@@ -416,9 +416,9 @@ fn run_scan(state: &AppState, source_id: Option<Id>, dir: Option<&str>) -> ApiRe
         }
     }
     // Enrichissement : hors connexion, on s'arrête sans erreur.
-    if !state.providers.is_empty() {
+    if !state.all_providers().is_empty() {
         let images: &dyn ImageCache = state.images.as_ref();
-        match Enricher::new(&store, &state.providers, images).enrich_unmatched(500) {
+        match Enricher::new(&store, &state.all_providers(), images).enrich_unmatched(500) {
             Ok(r) => lock(&state.scan).enriched = r.enriched,
             Err(e) => lock(&state.scan)
                 .errors

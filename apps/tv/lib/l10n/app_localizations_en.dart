@@ -646,4 +646,243 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subtitlePreview => 'Subtitle preview';
+
+  @override
+  String get extensionsTitle => 'Extensions';
+
+  @override
+  String get extensionsSubtitle =>
+      'Install, configure, update — no restart needed';
+
+  @override
+  String get extensionsLoadError => 'Could not load extensions.';
+
+  @override
+  String get installFromFile => 'From a file…';
+
+  @override
+  String get installedExtensions => 'Installed';
+
+  @override
+  String get extensionCatalog => 'Catalog';
+
+  @override
+  String get noExtensions => 'No extension installed.';
+
+  @override
+  String get catalogEmpty => 'Everything in the catalog is already installed.';
+
+  @override
+  String get install => 'Install';
+
+  @override
+  String get uninstall => 'Uninstall';
+
+  @override
+  String get update => 'Update';
+
+  @override
+  String get enable => 'Enable';
+
+  @override
+  String get disable => 'Disable';
+
+  @override
+  String get configure => 'Settings';
+
+  @override
+  String get refuse => 'Decline';
+
+  @override
+  String get acceptAndInstall => 'Accept and install';
+
+  @override
+  String get noPermissions => 'This extension asks for no permission.';
+
+  @override
+  String get permissionsFootnote =>
+      'Anything not listed here will be denied. You can disable or uninstall it at any time.';
+
+  @override
+  String get settingsSaved => 'Settings saved.';
+
+  @override
+  String get secretHint => 'Hidden. Leave as is to keep it.';
+
+  @override
+  String get statusRunning => 'Running';
+
+  @override
+  String get statusCrashed => 'Stopped (error)';
+
+  @override
+  String get statusDisabled => 'Disabled';
+
+  @override
+  String get statusStopped => 'Stopped';
+
+  @override
+  String get extTypeSource => 'Source';
+
+  @override
+  String get extTypeMetadata => 'Information';
+
+  @override
+  String get extTypeWidget => 'Widget';
+
+  @override
+  String get extTypeService => 'Service';
+
+  @override
+  String get permNetwork => 'Internet access';
+
+  @override
+  String get permLibrary => 'Read the library';
+
+  @override
+  String get permLibraryWrite => 'Add media';
+
+  @override
+  String get permPlaybackControl => 'Control playback';
+
+  @override
+  String get permPlaybackEvents => 'Know what is playing';
+
+  @override
+  String get permStorage => 'Keep its own data';
+
+  @override
+  String get permHome => 'Show a widget on the home screen';
+
+  @override
+  String get widgetUnavailable => 'Unavailable';
+
+  @override
+  String get themeTitle => 'Theme';
+
+  @override
+  String get themeSubtitle => 'Colours, font and home layout';
+
+  @override
+  String get themeLoadError => 'Could not load this theme.';
+
+  @override
+  String get themeCurrent => 'current theme';
+
+  @override
+  String get themeHint =>
+      'The theme applies right away and is saved to your profile.';
+
+  @override
+  String get navOnline => 'Online sources';
+
+  @override
+  String get noOnlineSources =>
+      'No online source. Install one from “Extensions”.';
+
+  @override
+  String get searchInSource => 'Search this source';
+
+  @override
+  String get loadMore => 'Load more';
+
+  @override
+  String get offlineCopy => 'Offline copy';
+
+  @override
+  String get heroTitle => 'Featured';
+
+  @override
+  String extensionInstalled(String name) {
+    return '“$name” is installed and running.';
+  }
+
+  @override
+  String extensionUpdated(String name, String version) {
+    return '“$name” was updated to version $version.';
+  }
+
+  @override
+  String extensionEnabled(String name) {
+    return '“$name” is enabled.';
+  }
+
+  @override
+  String extensionDisabled(String name) {
+    return '“$name” is disabled.';
+  }
+
+  @override
+  String extensionUninstalled(String name) {
+    return '“$name” was uninstalled.';
+  }
+
+  @override
+  String uninstallConfirm(String name) {
+    return 'Uninstall “$name”? Its settings and data will be deleted.';
+  }
+
+  @override
+  String updateAvailable(String version) {
+    return 'Version $version available';
+  }
+
+  @override
+  String lastError(String message) {
+    return 'Last error: $message';
+  }
+
+  @override
+  String byAuthor(String author) {
+    return 'by $author';
+  }
+
+  @override
+  String permissionsTitle(String name) {
+    return '“$name” asks for:';
+  }
+
+  @override
+  String networkDomains(String domains) {
+    return 'Only: $domains';
+  }
+
+  @override
+  String settingsOf(String name) {
+    return '“$name” settings';
+  }
+
+  @override
+  String settingNumberInvalid(String label) {
+    return '“$label” must be a number.';
+  }
+
+  @override
+  String resultsFor(String query) {
+    return 'Results for “$query”';
+  }
+
+  @override
+  String heroLabel(String title) {
+    return 'Featured: $title';
+  }
+
+  @override
+  String extraFrom(String provider) {
+    return 'From $provider';
+  }
+
+  @override
+  String boxOffice(String amount) {
+    return 'Box office: $amount';
+  }
+
+  @override
+  String get extraAwards => 'Awards';
+
+  @override
+  String get extraBoxOffice => 'Box office';
+
+  @override
+  String get extraCertification => 'Rating';
 }

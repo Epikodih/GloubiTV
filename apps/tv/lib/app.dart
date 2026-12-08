@@ -9,6 +9,7 @@ import 'locale.dart';
 import 'pairing/pairing_screen.dart';
 import 'player/server_player.dart';
 import 'remote/remote_keys.dart';
+import 'theme/theme_controller.dart';
 import 'window.dart';
 
 class GloubiTvApp extends StatefulWidget {
@@ -34,11 +35,30 @@ class _GloubiTvAppState extends State<GloubiTvApp> {
     super.initState();
     // Écoute le clavier directement, quel que soit l'élément qui a le focus.
     HardwareKeyboard.instance.addHandler(_onKey);
+    appTheme.addListener(_themeChanged);
+    // Thème de base (« Nuit », sa police) dès l'écran d'appairage ; celui
+    // du profil le remplace une fois le profil choisi.
+    appTheme.load('default');
+  }
+
+  /// Nouveau thème : toute l'interface est reconstruite sur place (les
+  /// couleurs du design system se lisent à chaque `build`), sans quitter
+  /// l'écran en cours ni perdre le focus.
+  void _themeChanged() {
+    if (!mounted) return;
+    setState(() {});
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    (context as Element).visitChildren(rebuild);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    appTheme.removeListener(_themeChanged);
     _settings.dispose();
     super.dispose();
   }

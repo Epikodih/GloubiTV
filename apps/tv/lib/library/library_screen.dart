@@ -1,12 +1,21 @@
+import 'dart:async';
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../api/api.dart';
+import '../extensions/extension_widgets.dart';
+import '../extensions/extensions_screen.dart';
+import '../extensions/source_browser.dart';
+import '../player/server_player.dart';
+import '../theme/theme_controller.dart';
+import '../theme/theme_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../profile/profile_screen.dart';
 import '../settings/sources_screen.dart';
 import '../widgets/profile_menu.dart';
 import 'library_section.dart';
+import 'home_extras.dart';
 import 'library_sidebar.dart';
 import 'media_details.dart';
 import 'media_views.dart';
@@ -83,10 +92,52 @@ class _LibraryScreenState extends State<LibraryScreen> {
   // Copie locale du profil : mise à jour après une modification.
   late Map<String, dynamic> _profile = widget.profile;
 
+  /// Prévient les widgets de l'accueil qu'une extension a changé.
+  final _widgetRefresh = _Pulse();
+  StreamSubscription<Map<String, dynamic>>? _events;
+
   @override
   void initState() {
     super.initState();
     _searchFocus.addListener(_searchFocused);
+    _loadTheme();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _events ??= PlaybackHost.eventsOf(context)?.listen(_onServerEvent);
+  }
+
+  /// Thème choisi par le profil (préférences), appliqué à chaud.
+  Future<void> _loadTheme() async {
+    try {
+      final prefs = await widget.api.fetchPreferences();
+      final id = prefs['theme'];
+      if (id is String && id != appTheme.loaded) await appTheme.load(id);
+    } catch (_) {
+      // Préférences injoignables : le thème actuel reste.
+    }
+  }
+
+  /// Événements du cœur utiles ici : notifications et widgets des
+  /// extensions, préférences changées depuis la télécommande.
+  void _onServerEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+    final data = event['data'];
+    switch (event['type']) {
+      case 'notification' when data is Map<String, dynamic>:
+        showExtensionNotification(context, data, onAction: (id, action) {
+          widget.api
+              .extensionAction(id, action)
+              .then((_) => _widgetRefresh.fire(), onError: (_) {});
+        });
+      case 'extension.widget' || 'extension.status':
+        _widgetRefresh.fire();
+      case 'preferences.changed'
+          when data is Map && data['profile_id'] == _profile['id']:
+        _loadTheme();
+    }
   }
 
   Future<List<String>> _loadGenres() => _genres ??= () async {
@@ -114,6 +165,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    _events?.cancel();
+    _widgetRefresh.dispose();
     _searchFocus.dispose();
     _searchText.dispose();
     super.dispose();
@@ -162,6 +215,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  Future<void> _openTheme() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ThemeScreen(api: widget.api)),
+      );
+
+  /// Extensions : au retour, l'accueil recharge ses widgets et la
+  /// médiathèque ses listes (une source a pu apparaître).
+  Future<void> _openExtensions() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ExtensionsScreen(api: widget.api)),
+    );
+    if (mounted) setState(() => _generation++);
+  }
+
+  /// Gestion des extensions et sources en ligne : comptes sans restriction
+  /// (le catalogue des sources n'est pas classifié).
+  bool get _isAdult =>
+      _profile['kind'] == 'account' && _profile['is_restricted'] != true;
+
   /// Invité : ses favoris et « À regarder » ne vivent que le temps de la
   /// session, dans la TV (le serveur ne les garde pas).
   bool get _isGuest => _profile['kind'] == 'guest';
@@ -203,7 +274,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           filters: _filters,
           onOpen: _openMedia);
     }
+    if (section == LibrarySection.online) {
+      return SourceBrowser(key: key, api: api);
+    }
     final home = section == LibrarySection.home;
+    final layout = appTheme.home;
+    final widgets = HomeWidgets(api: api, refresh: _widgetRefresh);
     return MediaLoader(
       key: key,
       request: key,
@@ -215,18 +291,45 @@ class _LibraryScreenState extends State<LibraryScreen> {
       emptyText: section.emptyText(l10n),
       builder: (context, items) => home
           // À l'arrivée, le focus est sur la première affiche.
-          ? MediaRows(
-              items: items,
-              baseUrl: api.baseUrl,
-              autofocusFirst: true,
-              onOpen: _openMedia,
-            )
+          ? _homeRows(items, layout, widgets)
           : MediaGrid(
               items: items,
               baseUrl: api.baseUrl,
               showKind: section.mixesKinds,
               onOpen: _openMedia,
             ),
+    );
+  }
+
+  /// Accueil selon la disposition du thème : affiche à la une (`hero`),
+  /// widgets en haut ou en bas, ordre des rangées.
+  Widget _homeRows(
+      List<Map<String, dynamic>> items, HomeLayout layout, Widget widgets) {
+    // À la une : le premier média avec une affiche, sinon le premier.
+    Map<String, dynamic>? hero;
+    if (layout.hero && items.isNotEmpty) {
+      hero = items.firstWhere((m) => m['poster_url'] != null,
+          orElse: () => items.first);
+    }
+    return MediaRows(
+      items: items,
+      baseUrl: widget.api.baseUrl,
+      autofocusFirst: hero == null,
+      onOpen: _openMedia,
+      order: layout.rows,
+      leading: [
+        if (hero != null)
+          HeroBanner(
+            item: hero,
+            baseUrl: widget.api.baseUrl,
+            autofocus: true,
+            onOpen: () => _openMedia(hero!),
+          ),
+        if (layout.widgets == WidgetPlacement.top) widgets,
+      ],
+      trailing: [
+        if (layout.widgets == WidgetPlacement.bottom) widgets,
+      ],
     );
   }
 
@@ -298,6 +401,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       onSwitchProfile: widget.onChangeProfile,
                       onPairing: widget.onBackToPairing,
                       onSettings: _canChangeSettings ? _openSettings : null,
+                      onTheme: _openTheme,
+                      onExtensions: _isAdult ? _openExtensions : null,
                     ),
                   ],
                 ),
@@ -333,6 +438,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             child: LibrarySidebar(
                               selected: _section,
                               onSelect: _select,
+                              showOnline: _isAdult,
                               onOpenChanged: (open) =>
                                   setState(() => _menuOpen = open),
                             ),
@@ -349,4 +455,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
   }
+}
+
+/// Signal sans valeur : « recharger ».
+class _Pulse extends ChangeNotifier {
+  void fire() => notifyListeners();
 }

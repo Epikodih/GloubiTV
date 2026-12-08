@@ -7,6 +7,7 @@
 
 pub mod auth;
 pub mod error;
+pub mod ext_host;
 pub mod extract;
 pub mod http;
 pub mod state;

@@ -1,0 +1,16 @@
+# Minuteur de veille : met la lecture en pause après une durée ou des épisodes.
+id = "tv.gloubi.sleeptimer"
+name = "Minuteur de veille"
+version = "1.0.0"
+author = "Équipe GloubiTV"
+description = "Met la lecture en pause après une durée, un nombre d'épisodes ou à la fin du média. Widget sur l'accueil."
+type = "widget"
+api_version = 1
+# Ni réseau, ni médiathèque : seulement la lecture et son propre stockage.
+permissions = ["playback.control", "playback.events", "storage", "ui.home"]
+
+[[setting]]
+key = "fade_out"
+label = "Baisser le volume progressivement avant la pause"
+type = "bool"
+default = true

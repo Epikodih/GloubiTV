@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Les extensions (WASM) ont leur propre workspace : extensions/Cargo.toml.
+exclude = ["extensions"]
 
 [workspace.package]
 version = "0.1.0"
@@ -41,3 +43,16 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 lofty = "0.21"
 tempfile = "3"
 tokio-tungstenite = "0.24"
+wasmi = { version = "2", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+wat = "1"
+
+# L'interpréteur WASM reste rapide même en debug (`just core`) : sinon une
+# extension en boucle mettrait des minutes à épuiser son carburant.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+[profile.dev.package.wasmparser]
+opt-level = 3

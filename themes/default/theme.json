@@ -1,0 +1,35 @@
+{
+  "id": "default",
+  "name": "Nuit",
+  "version": "1.0.0",
+  "author": "Équipe GloubiTV",
+  "description": "Le thème d'origine : fond nuit, bleu et violet, police Outfit, rangées d'affiches.",
+  "colors": {
+    "background": "#0E1116",
+    "surface": "#181C23",
+    "surface_high": "#232833",
+    "primary": "#4F8CFF",
+    "on_primary": "#FFFFFF",
+    "accent": "#8B6CFF",
+    "text": "#F2F4F8",
+    "text_muted": "#B4BCCA",
+    "error": "#FF7A7A",
+    "focus": "#FFFFFF"
+  },
+  "typography": {
+    "font_family": "Outfit",
+    "fonts": [{ "family": "Outfit", "file": "fonts/Outfit.ttf" }],
+    "scale": 1.0,
+    "heading_weight": 700,
+    "display_letter_spacing": 8
+  },
+  "shape": { "radius": 12, "focus_width": 4 },
+  "home": {
+    "layout": "rows",
+    "widgets": "top",
+    "rows": ["movie", "series", "artist", "podcast"],
+    "poster_scale": 1.0,
+    "show_mascot": false
+  },
+  "mascot": null
+}

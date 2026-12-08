@@ -651,4 +651,243 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get subtitlePreview => 'Aperçu des sous-titres';
+
+  @override
+  String get extensionsTitle => 'Extensions';
+
+  @override
+  String get extensionsSubtitle =>
+      'Installer, configurer, mettre à jour — sans redémarrer';
+
+  @override
+  String get extensionsLoadError => 'Impossible de charger les extensions.';
+
+  @override
+  String get installFromFile => 'Depuis un fichier…';
+
+  @override
+  String get installedExtensions => 'Installées';
+
+  @override
+  String get extensionCatalog => 'Catalogue';
+
+  @override
+  String get noExtensions => 'Aucune extension installée.';
+
+  @override
+  String get catalogEmpty => 'Tout le catalogue est déjà installé.';
+
+  @override
+  String get install => 'Installer';
+
+  @override
+  String get uninstall => 'Désinstaller';
+
+  @override
+  String get update => 'Mettre à jour';
+
+  @override
+  String get enable => 'Activer';
+
+  @override
+  String get disable => 'Désactiver';
+
+  @override
+  String get configure => 'Réglages';
+
+  @override
+  String get refuse => 'Refuser';
+
+  @override
+  String get acceptAndInstall => 'Accepter et installer';
+
+  @override
+  String get noPermissions => 'Cette extension ne demande aucune permission.';
+
+  @override
+  String get permissionsFootnote =>
+      'Tout ce qui n\'est pas listé ici lui sera refusé. Vous pourrez la désactiver ou la désinstaller à tout moment.';
+
+  @override
+  String get settingsSaved => 'Réglages enregistrés.';
+
+  @override
+  String get secretHint => 'Masqué. Laissez tel quel pour ne pas le changer.';
+
+  @override
+  String get statusRunning => 'Active';
+
+  @override
+  String get statusCrashed => 'Arrêtée (erreur)';
+
+  @override
+  String get statusDisabled => 'Désactivée';
+
+  @override
+  String get statusStopped => 'Arrêtée';
+
+  @override
+  String get extTypeSource => 'Source';
+
+  @override
+  String get extTypeMetadata => 'Informations';
+
+  @override
+  String get extTypeWidget => 'Widget';
+
+  @override
+  String get extTypeService => 'Service';
+
+  @override
+  String get permNetwork => 'Accès à internet';
+
+  @override
+  String get permLibrary => 'Lire la médiathèque';
+
+  @override
+  String get permLibraryWrite => 'Ajouter des médias';
+
+  @override
+  String get permPlaybackControl => 'Contrôler la lecture';
+
+  @override
+  String get permPlaybackEvents => 'Savoir ce qui est lu';
+
+  @override
+  String get permStorage => 'Garder ses propres données';
+
+  @override
+  String get permHome => 'Afficher un widget sur l\'accueil';
+
+  @override
+  String get widgetUnavailable => 'Indisponible';
+
+  @override
+  String get themeTitle => 'Thème';
+
+  @override
+  String get themeSubtitle => 'Couleurs, police et disposition de l\'accueil';
+
+  @override
+  String get themeLoadError => 'Impossible de charger ce thème.';
+
+  @override
+  String get themeCurrent => 'thème actuel';
+
+  @override
+  String get themeHint =>
+      'Le thème s\'applique tout de suite et reste attaché à votre profil.';
+
+  @override
+  String get navOnline => 'Sources en ligne';
+
+  @override
+  String get noOnlineSources =>
+      'Aucune source en ligne. Installez-en une depuis « Extensions ».';
+
+  @override
+  String get searchInSource => 'Rechercher dans la source';
+
+  @override
+  String get loadMore => 'Voir plus';
+
+  @override
+  String get offlineCopy => 'Copie hors ligne';
+
+  @override
+  String get heroTitle => 'À la une';
+
+  @override
+  String extensionInstalled(String name) {
+    return '« $name » est installée et démarrée.';
+  }
+
+  @override
+  String extensionUpdated(String name, String version) {
+    return '« $name » est passée en version $version.';
+  }
+
+  @override
+  String extensionEnabled(String name) {
+    return '« $name » est activée.';
+  }
+
+  @override
+  String extensionDisabled(String name) {
+    return '« $name » est désactivée.';
+  }
+
+  @override
+  String extensionUninstalled(String name) {
+    return '« $name » est désinstallée.';
+  }
+
+  @override
+  String uninstallConfirm(String name) {
+    return 'Désinstaller « $name » ? Ses réglages et ses données seront effacés.';
+  }
+
+  @override
+  String updateAvailable(String version) {
+    return 'Version $version disponible';
+  }
+
+  @override
+  String lastError(String message) {
+    return 'Dernière erreur : $message';
+  }
+
+  @override
+  String byAuthor(String author) {
+    return 'par $author';
+  }
+
+  @override
+  String permissionsTitle(String name) {
+    return '« $name » demande :';
+  }
+
+  @override
+  String networkDomains(String domains) {
+    return 'Uniquement : $domains';
+  }
+
+  @override
+  String settingsOf(String name) {
+    return 'Réglages de « $name »';
+  }
+
+  @override
+  String settingNumberInvalid(String label) {
+    return '« $label » doit être un nombre.';
+  }
+
+  @override
+  String resultsFor(String query) {
+    return 'Résultats pour « $query »';
+  }
+
+  @override
+  String heroLabel(String title) {
+    return 'À la une : $title';
+  }
+
+  @override
+  String extraFrom(String provider) {
+    return 'Selon $provider';
+  }
+
+  @override
+  String boxOffice(String amount) {
+    return 'Recettes : $amount';
+  }
+
+  @override
+  String get extraAwards => 'Récompenses';
+
+  @override
+  String get extraBoxOffice => 'Box-office';
+
+  @override
+  String get extraCertification => 'Classification';
 }

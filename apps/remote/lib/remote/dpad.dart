@@ -168,7 +168,7 @@ class _PadPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const RadialGradient(
+        ..shader = RadialGradient(
           center: Alignment(0, -0.3),
           radius: 0.9,
           colors: [AppColors.surfaceHigh, AppColors.surface],
@@ -250,7 +250,7 @@ class _OkButton extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: AppBrand.gradient,
           borderRadius: radius,
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
                 color: AppBrand.glow, blurRadius: 24, offset: Offset(0, 6)),
           ],
@@ -320,7 +320,7 @@ class NavKeys extends StatelessWidget {
                       child: Text(
                         label,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                           color: AppColors.text,

@@ -48,5 +48,10 @@ test-tv:
 test-remote:
     dart scripts/test.dart remote
 
+# Compile les extensions en WebAssembly (extension.wasm à côté de chaque manifeste).
+# Prérequis : rustup target add wasm32-unknown-unknown
+extensions:
+    sh scripts/build-extensions.sh
+
 demo:
     ./scripts/install-demo/install.sh

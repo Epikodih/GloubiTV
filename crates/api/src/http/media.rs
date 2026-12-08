@@ -476,14 +476,14 @@ pub async fn matches(
     // Connexion séparée : les appels réseau ne bloquent pas la base de l'API.
     let candidates = tokio::task::spawn_blocking(move || -> ApiResult<_> {
         let store = st.open_background_store()?;
-        manual_fix::candidates(&store, &st.providers, id, q.q.as_deref(), q.year).map_err(|e| {
-            match e {
+        manual_fix::candidates(&store, &st.all_providers(), id, q.q.as_deref(), q.year).map_err(
+            |e| match e {
                 epikodi_domain::DomainError::Rule(m) => {
                     ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "provider_unavailable", m)
                 }
                 e => e.into(),
-            }
-        })
+            },
+        )
     })
     .await
     .map_err(ApiError::internal)??;
@@ -504,7 +504,7 @@ pub async fn apply_match(
         let images: Arc<dyn epikodi_domain::ports::ImageCache> = st.images.clone();
         manual_fix::apply(
             &store,
-            &st.providers,
+            &st.all_providers(),
             images.as_ref(),
             id,
             &req.provider,

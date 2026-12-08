@@ -3,7 +3,7 @@
 //! Le code d'une extension (module WASM) tourne isolé : il n'accède à rien
 //! d'autre qu'aux appels [`HostCall`](crate::permissions::HostCall), filtrés
 //! par ses permissions, et il est soumis à des [`Limits`]. Le moteur concret
-//! (wasmtime, avec carburant et limite mémoire) implémente
+//! ([`WasmRuntime`](crate::wasm::WasmRuntime) : `wasmi`, avec carburant et limite mémoire) implémente
 //! [`ExtensionRuntime`] ; le [`Supervisor`](crate::supervisor::Supervisor)
 //! se charge des délais et des plantages, quel que soit le moteur.
 
@@ -28,7 +28,9 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            call_timeout: Duration::from_secs(5),
+            // Assez pour deux requêtes réseau (8 s chacune au plus) ; les
+            // calculs, eux, sont coupés bien avant par le carburant.
+            call_timeout: Duration::from_secs(20),
             memory_bytes: 64 * 1024 * 1024,
         }
     }
@@ -48,6 +50,10 @@ pub enum RuntimeError {
     Load(String),
     #[error("permission refusée : {0}")]
     PermissionDenied(String),
+    /// Erreur renvoyée proprement par l'extension (réseau coupé, clé
+    /// manquante…) : elle reste active.
+    #[error("{0}")]
+    Extension(String),
 }
 
 /// Ce que l'hôte met à disposition d'une extension pendant un appel.

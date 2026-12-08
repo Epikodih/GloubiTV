@@ -312,7 +312,7 @@ class _StatusLayer extends StatelessWidget {
           children: [
             // Animations désactivées : pas de roue qui tourne, le texte suffit.
             if (state.buffering && state.error == null && !reduce) ...[
-              const CircularProgressIndicator(color: AppColors.text),
+              CircularProgressIndicator(color: AppColors.text),
               const SizedBox(height: AppSpacing.sm),
             ],
             Semantics(
