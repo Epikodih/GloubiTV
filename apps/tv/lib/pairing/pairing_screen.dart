@@ -286,7 +286,17 @@ class _PairingScreenState extends State<PairingScreen> {
           child: _loading
               ? const _LoadingView()
               : _error != null
-                  ? Center(child: _ErrorView(message: _error!, onRetry: _load))
+                  ? Center(
+                      // réduit d'un bloc si la fenêtre est trop petite
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        // largeur bornée : un long message passe à la ligne
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 800),
+                          child: _ErrorView(message: _error!, onRetry: _load),
+                        ),
+                      ),
+                    )
                   : PairingPanel(
                       code: _pairing!.code,
                       qrData: _pairing!.qr.payload,
@@ -306,15 +316,20 @@ class _LoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // scaleDown : réduit d'un bloc si la fenêtre est trop petite (au
+    // lancement sous Windows, avant qu'elle ait sa taille), sinon déborde.
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Démarrage : Gloubi sort du sol et dit bonjour, puis attend.
-          Gloubi.greeting(size: MediaQuery.textScalerOf(context).scale(240)),
-          const SizedBox(height: AppSpacing.lg),
-          CircularProgressIndicator(semanticsLabel: l10n.connectingToServer),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Démarrage : Gloubi sort du sol et dit bonjour, puis attend.
+            Gloubi.greeting(size: MediaQuery.textScalerOf(context).scale(240)),
+            const SizedBox(height: AppSpacing.lg),
+            CircularProgressIndicator(semanticsLabel: l10n.connectingToServer),
+          ],
+        ),
       ),
     );
   }

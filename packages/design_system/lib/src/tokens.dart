@@ -46,9 +46,16 @@ abstract final class AppFocus {
 /// Tailles « 10 pieds » : lisibles à 3 mètres d'un téléviseur.
 /// Elles sont multipliées par UiSettings.textScale (réglable pour tout le projet).
 abstract final class AppText {
-  static const display = TextStyle(fontSize: 96, fontWeight: FontWeight.w700, letterSpacing: 8, color: AppColors.text);
-  static const headline = TextStyle(fontSize: 56, fontWeight: FontWeight.w700, color: AppColors.text);
-  static const title = TextStyle(fontSize: 40, fontWeight: FontWeight.w600, color: AppColors.text);
+  static const display = TextStyle(
+      fontSize: 96,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 8,
+      color: AppColors.text);
+  static const headline = TextStyle(
+      fontSize: 56, fontWeight: FontWeight.w700, color: AppColors.text);
+  static const title = TextStyle(
+      fontSize: 40, fontWeight: FontWeight.w600, color: AppColors.text);
   static const body = TextStyle(fontSize: 32, color: AppColors.text);
-  static const label = TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: AppColors.textMuted);
+  static const label = TextStyle(
+      fontSize: 28, fontWeight: FontWeight.w500, color: AppColors.textMuted);
 }

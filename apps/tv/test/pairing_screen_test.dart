@@ -440,6 +440,26 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets(
+      'fenêtre minuscule (lancement Windows, avant la vraie taille) : '
+      'pas de débordement', (tester) async {
+    await pumpTv(
+      tester,
+      PairingScreen(
+          createClient: () => fixtureClient(backend),
+          createEvents: events.create),
+      size: const Size(520, 300),
+    );
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(codeShown('482916'), findsOneWidget);
+    // encore plus étroit : la colonne du logo faisait ~104 px
+    await tester.binding.setSurfaceSize(const Size(384, 300));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
   testWidgets('fenêtre minimale 960×540 : pas de débordement', (tester) async {
     await pumpTv(
       tester,

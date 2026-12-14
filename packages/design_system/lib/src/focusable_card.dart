@@ -95,7 +95,12 @@ class _FocusableCardState extends State<FocusableCard> {
                   width: AppFocus.borderWidth,
                 ),
                 boxShadow: _focused
-                    ? const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))]
+                    ? const [
+                        BoxShadow(
+                            color: Color(0x66000000),
+                            blurRadius: 24,
+                            offset: Offset(0, 8))
+                      ]
                     : null,
               ),
               child: ClipRRect(borderRadius: radius, child: widget.child),

@@ -54,7 +54,8 @@ class UiSettings extends ChangeNotifier {
 
 /// Rend [UiSettings] accessible via UiSettingsScope.of(context).
 class UiSettingsScope extends InheritedNotifier<UiSettings> {
-  const UiSettingsScope({super.key, required UiSettings settings, required super.child})
+  const UiSettingsScope(
+      {super.key, required UiSettings settings, required super.child})
       : super(notifier: settings);
 
   static UiSettings of(BuildContext context) {
