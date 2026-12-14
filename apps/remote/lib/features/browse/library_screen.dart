@@ -70,12 +70,17 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   final _search = TextEditingController();
+
+  /// Focus de la recherche : jamais rendu au retour d'une page (la
+  /// recherche ne prend le focus que quand on la touche).
+  final _searchFocus = FocusNode(canRequestFocus: false);
   Timer? _debounce;
   String _query = '';
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -116,9 +121,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
           title: TextField(
             key: const ValueKey('library-search'),
             controller: _search,
+            focusNode: _searchFocus,
+            // Le toucher (et lui seul) donne le focus au champ.
+            onTap: () {
+              _searchFocus.canRequestFocus = true;
+              _searchFocus.requestFocus();
+            },
+            onTapOutside: (_) {},
             textInputAction: TextInputAction.search,
             onChanged: _onSearch,
-            onSubmitted: (t) => setState(() => _query = t.trim()),
+            onSubmitted: (t) {
+              // Recherche validée : le clavier se ferme, les résultats
+              // répondent tout de suite au doigt.
+              KeyboardShield.release(_searchFocus);
+              setState(() => _query = t.trim());
+            },
             style: RemoteText.body,
             decoration: InputDecoration(
               filled: true,
@@ -156,38 +173,95 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
             ),
           ),
-          bottom: _query.isNotEmpty ? null : const _CategoryBar(),
+          bottom: _query.isNotEmpty
+              ? null
+              : _KeyboardShieldBar(
+                  focus: _searchFocus, child: const _CategoryBar()),
         ),
-        body: _query.isNotEmpty
-            ? MediaListView(
-                key: ValueKey('search-$_query'),
-                load: (api) => api.list(query: _query, limit: 100),
-                emptyText: l10n.noResults,
-                grouped: true,
-              )
-            : TabBarView(
-                children: [
-                  for (final t in LibraryTab.values)
-                    t == LibraryTab.home
-                        ? const _HomeView()
-                        : t == LibraryTab.music
-                            ? const _MusicView()
-                            : MediaListView(
-                                // Musique : le niveau du haut seulement
-                                // (artistes, albums et morceaux sans artiste),
-                                // le reste s'ouvre en page, comme sur la TV.
-                                load: (api) => api.list(
-                                    kind: t.kinds,
-                                    topLevel: t == LibraryTab.music,
-                                    userList: t.userList),
-                                emptyText: l10n.emptyCategory,
-                                grouped: t.grouped,
-                              ),
-                ],
-              ),
+        body: KeyboardShield(
+          focus: _searchFocus,
+          child: _query.isNotEmpty
+              ? MediaListView(
+                  key: ValueKey('search-$_query'),
+                  load: (api) => api.list(query: _query, limit: 100),
+                  emptyText: l10n.noResults,
+                  grouped: true,
+                )
+              : TabBarView(
+                  children: [
+                    for (final t in LibraryTab.values)
+                      t == LibraryTab.home
+                          ? const _HomeView()
+                          : t == LibraryTab.music
+                              ? const _MusicView()
+                              : MediaListView(
+                                  // Musique : le niveau du haut seulement
+                                  // (artistes, albums et morceaux sans artiste),
+                                  // le reste s'ouvre en page, comme sur la TV.
+                                  load: (api) => api.list(
+                                      kind: t.kinds,
+                                      topLevel: t == LibraryTab.music,
+                                      userList: t.userList),
+                                  emptyText: l10n.emptyCategory,
+                                  grouped: t.grouped,
+                                ),
+                  ],
+                ),
+        ),
       )),
     );
   }
+}
+
+/// Clavier ouvert (ou recherche active) : un appui ailleurs ferme juste le
+/// clavier, sans toucher ce qui est dessous (pas de page ouverte, pas de
+/// lecture lancée par erreur). Le champ ne reprend pas le focus ensuite,
+/// même au retour d'une page.
+class KeyboardShield extends StatelessWidget {
+  const KeyboardShield({super.key, required this.focus, required this.child});
+
+  final FocusNode focus;
+  final Widget child;
+
+  static void release(FocusNode focus) {
+    focus.unfocus();
+    focus.canRequestFocus = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: focus,
+        builder: (context, child) => Stack(children: [
+          child!,
+          if (focus.hasFocus)
+            Positioned.fill(
+              child: GestureDetector(
+                key: const ValueKey('keyboard-shield'),
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (_) => release(focus),
+                onVerticalDragStart: (_) => release(focus),
+                onHorizontalDragStart: (_) => release(focus),
+              ),
+            ),
+        ]),
+        child: child,
+      );
+}
+
+/// [KeyboardShield] pour la barre des catégories (sous l'AppBar).
+class _KeyboardShieldBar extends StatelessWidget
+    implements PreferredSizeWidget {
+  const _KeyboardShieldBar({required this.focus, required this.child});
+
+  final FocusNode focus;
+  final _CategoryBar child;
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyboardShield(focus: focus, child: child);
 }
 
 /// Catégories en pastilles sobres : celle choisie est pleine (claire, texte

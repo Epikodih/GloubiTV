@@ -2,6 +2,7 @@
 // (FakeRemoteEvents) et le faux serveur à fixtures : aucun cœur ni réseau.
 import 'package:clock/clock.dart';
 import 'package:epikodi_remote/features/browse/library_api.dart';
+import 'package:epikodi_remote/features/browse/media_page.dart' show MediaPage;
 import 'package:epikodi_remote/features/browse/media_tile.dart'
     show SectionTitle;
 import 'package:epikodi_remote/features/playback/playback_controller.dart';
@@ -922,6 +923,40 @@ void main() {
       expect(find.text('Le début'), findsOneWidget);
       expect(world.commands.sent, isEmpty);
       await unmount(tester);
+    });
+
+    testWidgets(
+        'recherche : toucher ailleurs ferme seulement le clavier, '
+        'pas de focus au retour d\'une page', (tester) async {
+      final world = TestWorld(saved: savedPairing());
+      serveLibrary(world.backend);
+      await pumpRemote(tester, world);
+      await openLibrary(tester);
+      await openTab(tester, 'series');
+      final field = find.byKey(const ValueKey('library-search'));
+      bool focused() => tester
+          .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)))
+          .focusNode
+          .hasFocus;
+
+      await tester.tap(field);
+      await settle(tester);
+      expect(focused(), isTrue);
+
+      // Clavier ouvert : toucher la série ferme le clavier, sans l'ouvrir.
+      await tester.tap(find.byKey(const ValueKey('media-10')));
+      await settle(tester);
+      expect(focused(), isFalse);
+      expect(find.byType(MediaPage), findsNothing);
+
+      // Clavier fermé : le toucher ouvre la page.
+      await tapMedia(tester, 10);
+      expect(find.byType(MediaPage), findsOneWidget);
+      await tester.binding.handlePopRoute(); // touche Retour d'Android
+      await settle(tester);
+      expect(find.byType(MediaPage), findsNothing);
+      expect(focused(), isFalse, reason: 'pas de focus rendu à la recherche');
     });
   });
 }
