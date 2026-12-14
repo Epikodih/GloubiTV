@@ -58,8 +58,9 @@ void main() {
           ...[r.request, r.response].whereType<String>(),
         'routes.json',
         'errors/error.json', // modèle d'erreur commun
-        // événement WebSocket (GET /api/ws), pas une réponse de route
+        // événements WebSocket (GET /api/ws), pas des réponses de route
         'events/player_command_load.json',
+        'events/library_scan_progress.json',
       };
       final unused = <String>[];
       for (final f in dir.listSync(recursive: true).whereType<File>()) {
