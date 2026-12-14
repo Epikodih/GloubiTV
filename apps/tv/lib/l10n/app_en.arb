@@ -46,7 +46,7 @@
   },
 
   "pairingTitle": "Connect the remote",
-  "pairingInstruction": "Scan the QR code or enter the code in the app.",
+  "pairingInstruction": "Scan the QR code with the phone camera: the remote opens in the browser. Or enter the code in the app.",
   "newCode": "New code",
   "newCodeCooldown": "New code ({seconds} s)",
   "@newCodeCooldown": {

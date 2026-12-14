@@ -52,7 +52,7 @@ média masqué répond `404 media_not_found` (on ne révèle pas qu'il existe).
 Règles du code : aléatoire sûr, usage unique, 5 minutes, 5 essais. Erreurs :
 `403 pairing_code_invalid` (`details.attempts_left`), `410 pairing_code_expired`,
 `429 pairing_too_many_attempts` (`details.retry_after_s`, code renouvelé). Le QR
-contient `mediacenter://pair?host=<ip>&port=7878&sid=<session>&code=<code>` (le même code qu'affiché en clair).
+contient `http://<ip>:7878/remote/?sid=<session>&code=<code>` (le même code qu'affiché en clair) : l'adresse de la télécommande web servie par le cœur (`GET /remote/`), que l'appareil photo du téléphone ouvre déjà appairée. L'app Android lit le même QR (et accepte encore l'ancien `mediacenter://pair?host=…`).
 Un appairage avec le même `install_id` révoque l'ancien jeton.
 
 ## Comptes et session

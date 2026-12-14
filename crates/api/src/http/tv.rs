@@ -21,9 +21,6 @@ use crate::extract::{JsonBody, QueryParams};
 use crate::state::{iso, lock, AppState};
 use crate::views;
 
-/// Schéma provisoire de l'URL encodée dans le QR code.
-pub const QR_SCHEME: &str = "mediacenter";
-
 fn lan_ip(state: &AppState) -> String {
     state
         .config
@@ -33,7 +30,9 @@ fn lan_ip(state: &AppState) -> String {
 }
 
 /// Le QR localise le serveur et contient le code (même code qu'affiché en
-/// clair) : scanner suffit pour appairer.
+/// clair) : scanner suffit pour appairer. C'est l'adresse de la
+/// télécommande web : l'appareil photo du téléphone l'ouvre dans le
+/// navigateur, déjà appairée ; l'app Android lit le même QR.
 fn pairing_info(state: &AppState, code: &PairingCode) -> PairingInfo {
     let now = state.now();
     PairingInfo {
@@ -43,7 +42,7 @@ fn pairing_info(state: &AppState, code: &PairingCode) -> PairingInfo {
         attempts_left: code.attempts_left,
         qr: QrInfo {
             payload: format!(
-                "{QR_SCHEME}://pair?host={}&port={}&sid={}&code={}",
+                "http://{}:{}/remote/?sid={}&code={}",
                 lan_ip(state),
                 state.config.port,
                 code.session_id,

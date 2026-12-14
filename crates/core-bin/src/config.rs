@@ -29,6 +29,10 @@ pub struct ServerConfig {
     pub name: String,
     /// Annonce mDNS / Zeroconf activée.
     pub mdns: bool,
+    /// Build web de la télécommande, servi sur `/remote/`. Absent : dossier
+    /// `remote-web` à côté de l'exécutable (paquets), sinon
+    /// `apps/remote/build/web` (développement).
+    pub remote_web_dir: Option<PathBuf>,
 }
 
 impl Default for ServerConfig {
@@ -39,6 +43,7 @@ impl Default for ServerConfig {
             host: None,
             name: "Media center".into(),
             mdns: true,
+            remote_web_dir: None,
         }
     }
 }

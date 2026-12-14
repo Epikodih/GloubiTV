@@ -47,6 +47,8 @@ class TestWorld {
     SavedPairing? saved,
     String? server,
     this.scanResult,
+    this.initialLink,
+    this.canScan = true,
     bool connected = true,
   })  : initialPairing = connected ? saved : null,
         store = MemoryRemoteStore(
@@ -59,6 +61,10 @@ class TestWorld {
 
   final backend = FixtureBackend();
   final MemoryRemoteStore store;
+
+  /// Télécommande web : adresse d'ouverture (lien du QR).
+  final String? initialLink;
+  final bool canScan;
 
   /// Ce que « lit » la caméra (`null` : l'utilisateur revient en arrière).
   String? scanResult;
@@ -90,6 +96,8 @@ class TestWorld {
           );
         },
         defaultServer: defaultServer,
+        initialLink: initialLink,
+        canScan: canScan,
         commands: (_) => commands,
         events: (_, onEvent) => events..onEvent = onEvent,
         scanQr: (_) async {

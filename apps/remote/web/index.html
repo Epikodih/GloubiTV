@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <!-- Remplacé par `--base-href` au build : la télécommande est servie par
+       le cœur sur /remote/. -->
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <!-- Téléphone : pleine largeur, pas de zoom au double appui, encoche
+       comprise. -->
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Gloubi : la télécommande du media center.">
+  <meta name="theme-color" content="#0E1116">
+
+  <!-- Écran d'accueil (iOS et Android) -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gloubi">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>Gloubi</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0E1116; }
+    /* Pendant le chargement : fond de l'app, pas d'éclair blanc. */
+    #loading { position: fixed; inset: 0; display: flex;
+               align-items: center; justify-content: center; }
+    #loading img { width: 96px; height: 96px; border-radius: 22px;
+                   animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .5; transform: scale(.94); } }
+    @media (prefers-reduced-motion: reduce) {
+      #loading img { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading"><img src="icons/Icon-192.png" alt="Gloubi"></div>
+  <script>
+    // L'app dessinée : on retire l'écran de chargement.
+    window.addEventListener('flutter-first-frame', function () {
+      var l = document.getElementById('loading');
+      if (l) l.remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

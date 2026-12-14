@@ -1,6 +1,6 @@
 //! Câblage : ouvre la base, choisit les fournisseurs, construit l'état de l'API.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use epikodi_api::{ApiConfig, AppState, StoreFactory};
@@ -55,6 +55,25 @@ pub fn providers(config: &Config) -> Vec<Arc<dyn MetadataProvider>> {
     list
 }
 
+/// Où trouver la télécommande web (voir `ServerConfig::remote_web_dir`).
+fn remote_web_dir(config: &Config) -> Option<PathBuf> {
+    if let Some(dir) = &config.server.remote_web_dir {
+        return Some(dir.clone());
+    }
+    let beside_exe = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("remote-web")));
+    let found = beside_exe
+        .into_iter()
+        .chain([PathBuf::from("apps/remote/build/web")])
+        .find(|d| d.join("index.html").is_file());
+    match &found {
+        Some(d) => tracing::info!(dir = %d.display(), "télécommande web servie sur /remote/"),
+        None => tracing::info!("pas de build web de la télécommande : /remote/ indisponible"),
+    }
+    found
+}
+
 pub fn app_state(config: &Config, host: Option<String>) -> AppState {
     let data_dir = config.storage.data_dir.clone();
     let mut api = ApiConfig::new(&data_dir);
@@ -62,5 +81,6 @@ pub fn app_state(config: &Config, host: Option<String>) -> AppState {
     api.port = config.server.port;
     api.themes_dir = config.library.themes_dir.clone();
     api.extensions_catalog = config.library.extensions_catalog.clone();
+    api.remote_web_dir = remote_web_dir(config);
     AppState::new(api, store_factory(&data_dir), providers(config))
 }

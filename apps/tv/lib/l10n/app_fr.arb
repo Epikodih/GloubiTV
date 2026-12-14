@@ -46,7 +46,7 @@
   },
 
   "pairingTitle": "Connecter la télécommande",
-  "pairingInstruction": "Scannez le QR code ou saisissez le code dans l’application.",
+  "pairingInstruction": "Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.",
   "newCode": "Nouveau code",
   "newCodeCooldown": "Nouveau code ({seconds} s)",
   "@newCodeCooldown": {

@@ -49,7 +49,7 @@ class GloubiRemoteApp extends StatelessWidget {
       // Au-dessus du Navigator : tous les écrans y ont accès.
       builder: (context, child) => RemoteDepsScope(
         deps: deps,
-        child: child ?? const SizedBox.shrink(),
+        child: PhoneFrame(child: child ?? const SizedBox.shrink()),
       ),
       home: initialPairing == null
           ? const StartScreen()
@@ -82,4 +82,37 @@ class _StartScreenState extends State<StartScreen> {
 
   @override
   Widget build(BuildContext context) => const PairingScreen();
+}
+
+/// Écran large (télécommande web ouverte sur un ordinateur, tablette en
+/// paysage) : l'app garde une largeur de téléphone, centrée, au lieu de
+/// s'étirer. Sur un téléphone, rien ne change.
+class PhoneFrame extends StatelessWidget {
+  const PhoneFrame({super.key, required this.child});
+
+  /// Au-delà : cadre centré.
+  static const wideFrom = 700.0;
+  static const width = 480.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.width < wideFrom) return child;
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: SizedBox(
+          key: const ValueKey('phone-frame'),
+          width: width,
+          child: MediaQuery(
+            data:
+                MediaQuery.of(context).copyWith(size: Size(width, size.height)),
+            child: ClipRect(child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }

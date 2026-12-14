@@ -51,7 +51,7 @@ vers le cœur), **C → TV**, **C → Tél**, **C → tous**.
 | `DELETE /api/session` | Tél → C | → `204` : le téléphone se désappaire | |
 | `device.revoked` (WS) | C → tous | `device_id` ; le WebSocket du téléphone révoqué reçoit `{"type": "error", "data": {"code": "unauthorized"}}` puis se ferme | `{"type": "device.revoked", "data": {"device_id": 1}}` |
 
-QR code : `mediacenter://pair?host=<ip>&port=7878&sid=<session>&code=<code>`.
+QR code : `http://<ip>:7878/remote/?sid=<session>&code=<code>`, l'adresse de la télécommande web servie par le cœur (l'app Android lit le même QR ; l'ancien `mediacenter://pair?host=…` est encore accepté).
 Code : 6 chiffres, aléatoire sûr, usage unique, 5 minutes, 5 essais
 (`pairing_code_invalid`, `pairing_code_expired`, `pairing_too_many_attempts`).
 Jeton : 30 jours, gardé par le téléphone dans le Keystore Android / le

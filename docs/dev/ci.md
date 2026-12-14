@@ -12,7 +12,11 @@
 4. Chaque nouveau push sur la branche relance la CI. La PR existante se met à jour.
 5. Quand la CI est verte **et** qu'un membre de l'équipe a approuvé, tu merges dans `dev`.
    Le push sur `dev` relance la CI.
-6. **`release.yml`** : un tag `v*` construit les paquets (Linux, Windows, macOS,
+6. **`packages.yml`** : à chaque push, construit les paquets prêts à lancer,
+   téléchargeables dans l'onglet *Actions* → le run → *Artifacts* (gardés
+   14 jours) : `tv-windows`, `tv-macos`, `tv-linux` (app TV + cœur +
+   télécommande web), `remote-android` (APK) et `remote-web`.
+7. **`release.yml`** : un tag `v*` construit ces mêmes paquets (Linux, Windows, macOS,
    APK Android) et publie une release GitHub.
 
 ## Les trois CI
@@ -38,7 +42,7 @@
 ## Version de Flutter : la même en local et en CI
 
 La CI installe Flutter **3.44.6** (`FLUTTER_VERSION` dans `ci-tv.yml`,
-`ci-remote.yml` et `release.yml`). En local, la même version est fixée dans
+`ci-remote.yml` et `packages.yml`). En local, la même version est fixée dans
 `.fvmrc` et installée par [fvm](https://fvm.app) dans `.fvm/` (ignoré par git) :
 
 ```bash

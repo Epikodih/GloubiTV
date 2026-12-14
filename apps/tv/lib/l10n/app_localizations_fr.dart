@@ -104,7 +104,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairingInstruction =>
-      'Scannez le QR code ou saisissez le code dans l’application.';
+      'Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.';
 
   @override
   String get newCode => 'Nouveau code';

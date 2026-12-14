@@ -269,7 +269,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairingInstruction.
   ///
   /// In fr, this message translates to:
-  /// **'Scannez le QR code ou saisissez le code dans l’application.'**
+  /// **'Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.'**
   String get pairingInstruction;
 
   /// No description provided for @newCode.

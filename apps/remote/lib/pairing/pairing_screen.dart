@@ -125,6 +125,18 @@ class _PairingScreenState extends State<PairingScreen> {
     if (!mounted) return;
     _server = (saved == null ? null : PairTarget.parse(saved)) ??
         PairTarget.parse(deps.defaultServer);
+    // Ouverte par le lien du QR (télécommande web) : son serveur, puis son
+    // code, sans rien taper.
+    final link = deps.initialLink;
+    final qr = link == null ? null : PairTarget.fromQr(link);
+    if (qr != null) {
+      await _rememberServer(qr);
+      if (!mounted) return;
+      await _connect();
+      if (!mounted || _step != _Step.pair) return;
+      await _applyQr(qr);
+      return;
+    }
     await _connect();
   }
 
@@ -204,6 +216,12 @@ class _PairingScreenState extends State<PairingScreen> {
       _hint = null;
     });
     if (qr == null) return;
+    await _applyQr(qr);
+  }
+
+  /// QR lu (caméra, ou lien d'ouverture de la télécommande web) : son
+  /// serveur, puis son code.
+  Future<void> _applyQr(PairTarget qr) async {
     // Le QR donne aussi l'adresse du serveur (IP qui a changé, autre media
     // center) : on la garde, plus besoin de la taper.
     final server = _server;
@@ -358,7 +376,9 @@ class _PairingScreenState extends State<PairingScreen> {
       return Gloubi.greeting(key: const ValueKey('greeting'), size: size);
     }
     return Gloubi(
-        key: const ValueKey('idle'), animation: GloubiAnimation.idle, size: size);
+        key: const ValueKey('idle'),
+        animation: GloubiAnimation.idle,
+        size: size);
   }
 
   Widget? get _serverLine => _server == null
@@ -391,12 +411,13 @@ class _PairingScreenState extends State<PairingScreen> {
           onPressed: _connect,
         ),
         // L'IP a changé ? Le QR de la TV contient la bonne adresse.
-        GhostButton(
-          key: const ValueKey('offline-scan'),
-          label: _l10n.scanQr,
-          icon: Icons.qr_code_scanner_rounded,
-          onPressed: _scan,
-        ),
+        if (_deps.canScan)
+          GhostButton(
+            key: const ValueKey('offline-scan'),
+            label: _l10n.scanQr,
+            icon: Icons.qr_code_scanner_rounded,
+            onPressed: _scan,
+          ),
         GhostButton(
           label: _l10n.changeAddress,
           icon: Icons.dns_rounded,
@@ -417,8 +438,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   Widget _pairView() {
     final blocked = _blockedLeft > 0;
-    final error =
-        _codeError ?? (_sessionExpired ? _l10n.sessionExpired : null);
+    final error = _codeError ?? (_sessionExpired ? _l10n.sessionExpired : null);
     return RemotePage(
       footer: _serverLine,
       actions: [
@@ -445,14 +465,16 @@ class _PairingScreenState extends State<PairingScreen> {
           Text(_hint!, style: RemoteText.body, textAlign: TextAlign.center),
         ],
         const SizedBox(height: AppSpacing.md),
-        GhostButton(
-          label: _l10n.scanQr,
-          icon: Icons.qr_code_scanner_rounded,
-          onPressed: _sending ? null : _scan,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(_l10n.orTypeCode, style: RemoteText.muted),
-        const SizedBox(height: AppSpacing.sm),
+        if (_deps.canScan) ...[
+          GhostButton(
+            label: _l10n.scanQr,
+            icon: Icons.qr_code_scanner_rounded,
+            onPressed: _sending ? null : _scan,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(_l10n.orTypeCode, style: RemoteText.muted),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         CodeInput(
           controller: _code,
           focusNode: _codeFocus,

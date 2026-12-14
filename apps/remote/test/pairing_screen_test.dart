@@ -300,6 +300,39 @@ void main() {
 
   group('TV : QR', () {
     testWidgets(
+        'télécommande web ouverte par le lien du QR : appairée sans rien '
+        'taper, sans bouton Scanner', (tester) async {
+      final world = TestWorld(
+        initialLink:
+            'http://192.168.1.42:7878/remote/?sid=a3f9c2e1&code=482916',
+        canScan: false,
+      );
+      await pumpRemote(tester, world);
+      await settle(tester);
+
+      expect(world.baseUrls.last, 'http://192.168.1.42:7878');
+      expect(world.backend.last('POST', '/api/remote/pair')!.json['code'],
+          '482916');
+      expect(find.byKey(const ValueKey('key-ok')), findsOneWidget);
+      expect(world.store.saved!.host, '192.168.1.42');
+      await unmount(tester);
+    });
+
+    testWidgets('télécommande web sans code : on tape le code, pas de caméra',
+        (tester) async {
+      final world = TestWorld(
+        initialLink: 'http://192.168.1.42:7878/remote/',
+        canScan: false,
+      );
+      await pumpRemote(tester, world);
+      await settle(tester);
+      expect(world.backend.calls('POST', '/api/remote/pair'), isEmpty);
+      expect(find.text(fr.scanQr), findsNothing);
+      expect(find.text(fr.orTypeCode), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets(
         'IP du serveur changée : le QR donne la nouvelle adresse, appairé '
         'sans rien taper', (tester) async {
       final world = TestWorld(

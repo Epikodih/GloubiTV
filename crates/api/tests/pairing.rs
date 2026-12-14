@@ -47,7 +47,8 @@ async fn connexion_de_la_tv() {
     assert_eq!(b["pairing"]["attempts_left"], 5);
     assert_eq!(b["lan_ip"], "192.168.1.42");
     let qr = b["pairing"]["qr"]["payload"].as_str().unwrap();
-    assert!(qr.starts_with("mediacenter://pair?host=192.168.1.42&port=7878&sid="));
+    // L'adresse de la télécommande web, servie par le cœur.
+    assert!(qr.starts_with("http://192.168.1.42:7878/remote/?sid="));
     assert!(
         qr.ends_with(&format!("&code={code}")),
         "le QR contient le code"

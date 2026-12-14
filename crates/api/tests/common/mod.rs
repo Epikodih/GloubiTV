@@ -73,6 +73,7 @@ impl TestApp {
         config.failure_delay = Duration::ZERO;
         config.lan_host = Some("192.168.1.42".into());
         config.extensions_catalog = Some(dir.path().join("catalog"));
+        config.remote_web_dir = Some(dir.path().join("remote-web"));
         let now = Arc::new(Mutex::new(
             "2026-11-07T18:30:00Z".parse::<DateTime<Utc>>().unwrap(),
         ));

@@ -14,6 +14,9 @@ tv device="windows":
 # Lance la télécommande sur le téléphone ou l'émulateur Android branché.
 remote:
     cd apps/remote && "{{flutter}}" run
+# Télécommande web (servie par le cœur sur http://<ip>:7878/remote/).
+remote-web:
+    cd apps/remote && "{{flutter}}" build web --release --base-href /remote/ --no-web-resources-cdn
 # Télécommande simulée (tester la lecture sans téléphone) : `just telecommande aide`.
 telecommande *args:
     dart scripts/telecommande.dart {{args}}

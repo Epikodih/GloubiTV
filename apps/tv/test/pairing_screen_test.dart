@@ -55,8 +55,8 @@ void main() {
       expect(find.byType(PairingPanel), findsOneWidget);
       expect(codeShown('482916'), findsOneWidget);
       expect(
-          qrWith('mediacenter://pair?host=192.168.1.42&port=7878'
-              '&sid=a3f9c2e1&code=482916'),
+          // Adresse de la télécommande web : l'appareil photo l'ouvre.
+          qrWith('http://192.168.1.42:7878/remote/?sid=a3f9c2e1&code=482916'),
           findsOneWidget);
       expect(find.text(fr.expiresIn('05:00')), findsOneWidget);
       expect(find.text(fr.pairingTitle), findsOneWidget);

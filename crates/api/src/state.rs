@@ -40,6 +40,9 @@ pub struct ApiConfig {
     pub extensions_catalog: Option<PathBuf>,
     /// Dossier des thèmes (un sous-dossier par thème).
     pub themes_dir: Option<PathBuf>,
+    /// Build web de la télécommande, servi sur `/remote/`. `None` : pas de
+    /// télécommande web (la page le dit).
+    pub remote_web_dir: Option<PathBuf>,
     pub pairing: PairingConfig,
     /// Délai ajouté après chaque échec (code, PIN), croissant.
     pub failure_delay: Duration,
@@ -58,6 +61,7 @@ impl ApiConfig {
             data_dir: data_dir.into(),
             extensions_catalog: None,
             themes_dir: None,
+            remote_web_dir: None,
             pairing: PairingConfig::default(),
             failure_delay: Duration::from_millis(250),
             token_ttl: Duration::from_secs(30 * 24 * 3600),

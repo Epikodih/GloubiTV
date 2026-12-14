@@ -47,7 +47,21 @@ Elle se connecte au serveur sur le même PC et affiche un code et un QR code.
 
 ### 3. La télécommande sur le téléphone
 
-Branchez le téléphone en USB (débogage USB autorisé), vérifiez qu'il est vu :
+**Le plus simple : la télécommande web**, sans rien installer sur le
+téléphone. Construisez-la une fois (puis après chaque changement de
+`apps/remote`) :
+
+```bash
+just remote-web
+```
+
+Le cœur la sert sur `http://<ip-du-pc>:7878/remote/` (redémarrez-le après le
+build). Sur le téléphone, **scannez le QR code de la TV avec l'appareil
+photo** : le navigateur s'ouvre sur la télécommande, déjà appairée. Ajoutez-la
+à l'écran d'accueil pour la retrouver comme une app. Le téléphone doit être
+sur le même Wi-Fi que le PC.
+
+**Ou l'app Android**, branchez le téléphone en USB (débogage USB autorisé), vérifiez qu'il est vu :
 
 ```bash
 flutter devices
