@@ -349,6 +349,9 @@ pub struct MediaQuery {
     /// Classification connue et inférieure ou égale (filtre choisi à l'écran).
     pub max_age: Option<u8>,
     pub parent_id: Option<Id>,
+    /// Niveau du haut seulement (sans parent), même avec un `kind` : ex.
+    /// les artistes, et les albums et morceaux qui n'en ont pas.
+    pub top_level: bool,
     pub search: Option<String>,
     pub genre: Option<String>,
     pub year: Option<i32>,

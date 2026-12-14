@@ -200,12 +200,22 @@ class RemoteKeyHandler {
     if (event['shortcut'] == 'switch_profile') remoteSwitchProfile?.call();
   }
 
+  /// Vrai pendant qu'une langue reçue du téléphone est appliquée : la TV ne
+  /// la renvoie pas au cœur (pas d'aller-retour sans fin).
+  static bool applyingRemoteLanguage = false;
+
   /// Raccourci « langue » : change la langue de la TV (fr ou en).
   void setLanguage(Object? code) {
     if (code is! String) return;
     final supported =
         AppLocalizations.supportedLocales.any((l) => l.languageCode == code);
-    if (supported) appLocale.value = Locale(code);
+    if (!supported) return;
+    applyingRemoteLanguage = true;
+    try {
+      appLocale.value = Locale(code);
+    } finally {
+      applyingRemoteLanguage = false;
+    }
   }
 
   /// Applique une touche : up, down, left, right, ok, back, home.
@@ -332,7 +342,10 @@ class TextFieldWatcher {
 ///  - écoute la télécommande sur le WebSocket du cœur (`GET /api/ws`) :
 ///    touches, texte tapé sur le téléphone et raccourcis (langue) ;
 ///  - annonce le champ texte qui a le focus (`POST /api/tv/text-input`),
-///    pour que le téléphone ouvre son clavier.
+///    pour que le téléphone ouvre son clavier ;
+///  - annonce la langue choisie sur la TV (`POST /api/remote/shortcut`
+///    `{"shortcut": "language"}`) : le cœur la relaie aux téléphones
+///    (`remote.shortcut`), qui changent de langue aussi.
 class RemoteKeyListener extends StatefulWidget {
   const RemoteKeyListener({
     super.key,
@@ -375,6 +388,7 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
     super.initState();
     _watcher = TextFieldWatcher(_announce);
     remotePinEntry.addListener(_pinChanged);
+    appLocale.addListener(_languageChanged);
     final handler =
         RemoteKeyHandler(widget.navigator, onTextFieldOk: _watcher.resend);
     _link =
@@ -404,9 +418,22 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
     }
   }
 
-  Future<void> _post(Map<String, Object?> body) async {
+  /// Langue changée sur la TV (bouton FR / EN, compte choisi) : le
+  /// téléphone suit. Une langue venue du téléphone n'est pas renvoyée.
+  void _languageChanged() {
+    if (RemoteKeyHandler.applyingRemoteLanguage) return;
+    _send('/api/remote/shortcut', {
+      'shortcut': 'language',
+      'language': appLocale.value.languageCode,
+    });
+  }
+
+  Future<void> _post(Map<String, Object?> body) =>
+      _send('/api/tv/text-input', body);
+
+  Future<void> _send(String path, Map<String, Object?> body) async {
     try {
-      await _client.http.post('/api/tv/text-input', body: body);
+      await _client.http.post(path, body: body);
     } on ApiException {
       // Pas de serveur ou route absente : la TV reste utilisable au clavier.
     }
@@ -415,6 +442,7 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
   @override
   void dispose() {
     remotePinEntry.removeListener(_pinChanged);
+    appLocale.removeListener(_languageChanged);
     _watcher.dispose();
     _sub?.cancel();
     _link.close();

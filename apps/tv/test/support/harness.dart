@@ -5,6 +5,8 @@ import 'package:design_system/design_system.dart';
 import 'package:epikodi_tv/l10n/app_localizations.dart';
 import 'package:epikodi_tv/locale.dart';
 import 'package:epikodi_tv/pairing/tv_events.dart';
+import 'package:epikodi_tv/library/scan_indicator.dart';
+import 'package:epikodi_tv/player/track_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,6 +32,8 @@ Future<void> pumpTv(
   Widget Function(Widget child)? wrap,
 }) async {
   appLocale.value = const Locale('fr');
+  trackPreferences.clear(); // pistes retenues : propres à chaque test
+  scanStatus.value = null; // scan vu : propre à chaque test
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;

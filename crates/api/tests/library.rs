@@ -422,3 +422,46 @@ async fn scan_des_seuls_dossiers_demandes_et_annulation() {
         StatusCode::NO_CONTENT
     );
 }
+
+/// Comme `Uri.file(...).toString()` côté Dart : espaces, parenthèses et
+/// accents encodés en `%XX`.
+fn encoded_file_uri(p: &std::path::Path) -> String {
+    let mut out = String::new();
+    for b in file_uri(p).bytes() {
+        if b.is_ascii_alphanumeric() || b"/:._-".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn dossier_avec_espaces_et_accents_adresse_encodee() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    let media = app.dir.path().join("Mes séries (2013) S01");
+    fs::create_dir_all(&media).unwrap();
+    fs::write(media.join("Nathan for You - S01E01.mkv"), b"ep1").unwrap();
+    fs::write(media.join("Nathan for You - S01E02.mkv"), b"ep2").unwrap();
+    let uri = encoded_file_uri(&media);
+    assert!(uri.contains("%20"), "{uri}");
+
+    let (s, src) = app.post("/api/sources", json!({"uri": uri}), &r).await;
+    assert_eq!(s, StatusCode::CREATED, "{src}");
+    let scan = wait_scan(&app, &r).await;
+    assert_eq!(scan["added"], 2, "{scan}");
+    let (_, list) = app.get("/api/sources", &r).await;
+    let source = &list["sources"][0];
+    assert_eq!(source["status"], "online", "{list}");
+    assert!(!source["uri"].as_str().unwrap().contains('%'), "{list}");
+
+    // Relancer le scan avec l'adresse encodée : le dossier est reconnu.
+    let (s, body) = app
+        .post("/api/sources/scan", json!({"uris": [uri]}), &r)
+        .await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{body}");
+    let scan = wait_scan(&app, &r).await;
+    assert_eq!(scan["unchanged"], 2, "{scan}");
+}

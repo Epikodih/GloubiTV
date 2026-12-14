@@ -119,6 +119,9 @@ class WsRemoteEvents implements RemoteEventsSource {
           return;
         }
         _socket = socket;
+        // Le cœur renvoie l'état du lecteur à l'ouverture : c'est la
+        // resynchronisation après une coupure.
+        onEvent(const {'type': 'connection', 'connected': true});
         await for (final message in socket) {
           if (_closed) return;
           final event = decode(message);
@@ -138,6 +141,10 @@ class WsRemoteEvents implements RemoteEventsSource {
         }
       } catch (_) {
         // serveur arrêté, réseau coupé : on réessaie
+      }
+      if (_socket != null && !_closed) {
+        // Coupure : l'écran affiche « Reconnexion… » sans perdre l'état.
+        onEvent(const {'type': 'connection', 'connected': false});
       }
       _socket = null;
       if (!_closed) await Future<void>.delayed(retryDelay);

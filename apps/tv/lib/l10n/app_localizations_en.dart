@@ -646,4 +646,192 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subtitlePreview => 'Subtitle preview';
+
+  @override
+  String get playShuffle => 'Shuffle play';
+
+  @override
+  String get playNext => 'Play next';
+
+  @override
+  String get addToQueue => 'Add to queue';
+
+  @override
+  String addTitleToQueue(String title) {
+    return 'Add $title to queue';
+  }
+
+  @override
+  String playTitle(String title) {
+    return 'Play $title';
+  }
+
+  @override
+  String get addedNext => 'Will play next.';
+
+  @override
+  String get addedToQueue => 'Added to the queue.';
+
+  @override
+  String get queueUpdateError => 'Couldn\'t update the queue.';
+
+  @override
+  String get playStarted => 'Playing.';
+
+  @override
+  String get nothingToPlay => 'Nothing to play here.';
+
+  @override
+  String get emptyContainer => 'Nothing here yet.';
+
+  @override
+  String get sectionSeasons => 'Seasons';
+
+  @override
+  String get sectionEpisodes => 'Episodes';
+
+  @override
+  String get sectionAlbums => 'Albums';
+
+  @override
+  String get sectionTracks => 'Tracks';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Season $number';
+  }
+
+  @override
+  String seasonSelected(String season) {
+    return '$season, selected';
+  }
+
+  @override
+  String get specials => 'Specials';
+
+  @override
+  String episodeNumber(int number) {
+    return 'Episode $number';
+  }
+
+  @override
+  String trackNumber(int number) {
+    return 'Track $number';
+  }
+
+  @override
+  String get kindSeason => 'Season';
+
+  @override
+  String get kindEpisode => 'Episode';
+
+  @override
+  String get kindArtist => 'Artist';
+
+  @override
+  String get kindAlbum => 'Album';
+
+  @override
+  String get kindTrack => 'Track';
+
+  @override
+  String volumeLevel(int level) {
+    return 'Volume $level%';
+  }
+
+  @override
+  String get volumeMuted => 'Muted';
+
+  @override
+  String get playerClose => 'Exit player';
+
+  @override
+  String get playerMinimize => 'Minimize player';
+
+  @override
+  String get playerExpand => 'Expand player';
+
+  @override
+  String miniBarLabel(String title) {
+    return 'Now playing: $title';
+  }
+
+  @override
+  String get scanRunning => 'Scanning the library';
+
+  @override
+  String scanListing(int count) {
+    return 'Looking for files… $count found';
+  }
+
+  @override
+  String scanProcessing(int done, int total) {
+    return 'Analyzing: $done / $total';
+  }
+
+  @override
+  String scanProcessingSource(String source, int done, int total) {
+    return 'Analyzing $source: $done / $total';
+  }
+
+  @override
+  String get scanEnriching => 'Fetching info (posters, summaries)…';
+
+  @override
+  String get scanDone => 'Scan finished';
+
+  @override
+  String get scanCancelled => 'Scan cancelled';
+
+  @override
+  String get scanNothingNew => 'nothing new';
+
+  @override
+  String scanAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count added',
+      one: '1 added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count updated',
+      one: '1 updated',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanMissing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count missing',
+      one: '1 missing',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanErrors(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count errors',
+      one: '1 error',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playerAudioUnsupported(String codec) {
+    return '$codec audio track not supported: another track is used instead.';
+  }
 }

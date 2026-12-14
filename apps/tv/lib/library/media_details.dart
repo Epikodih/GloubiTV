@@ -6,6 +6,7 @@ import '../api/api.dart';
 import '../l10n/app_localizations.dart';
 import '../player/server_player.dart';
 import '../player/time_format.dart';
+import '../widgets/focus_hint.dart';
 import 'library_section.dart';
 import 'media_card.dart';
 import 'session_lists.dart';
@@ -228,6 +229,29 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     }
   }
 
+  /// « Lire ensuite » ([next]) ou « Ajouter à la file » : le média part
+  /// dans la file du cœur, la lecture en cours continue.
+  Future<void> _enqueue({required bool next}) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (_busy || _media['status'] == 'missing') return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await widget.api.enqueue(widget.item['id'], next: next);
+      if (mounted) {
+        setState(() => _message = next ? l10n.addedNext : l10n.addedToQueue);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() =>
+          _message = e is ApiException ? e.message : l10n.queueUpdateError);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _close() => Navigator.of(context).pop(_changed);
 
   /// Taille de l'affiche dans la fiche : son format (2:3 pour un film ou une
@@ -356,7 +380,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       runSpacing: AppSpacing.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _ActionButton(
+        DetailsButton(
           key: const ValueKey('details-play'),
           icon: Icons.play_arrow_rounded,
           text: resumeAt == null
@@ -372,7 +396,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           onTap: _play,
         ),
         if (resumeAt != null)
-          _IconToggle(
+          DetailsIconButton(
             key: const ValueKey('details-restart'),
             icon: Icons.replay_rounded,
             label: l10n.restart,
@@ -380,7 +404,23 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
             enabled: true,
             onTap: () => _play(resume: false),
           ),
-        _IconToggle(
+        DetailsIconButton(
+          key: const ValueKey('details-next'),
+          icon: Icons.playlist_play_rounded,
+          label: l10n.playNext,
+          selected: false,
+          enabled: !_busy && !missing,
+          onTap: () => _enqueue(next: true),
+        ),
+        DetailsIconButton(
+          key: const ValueKey('details-queue'),
+          icon: Icons.playlist_add_rounded,
+          label: l10n.addToQueue,
+          selected: false,
+          enabled: !_busy && !missing,
+          onTap: () => _enqueue(next: false),
+        ),
+        DetailsIconButton(
           key: const ValueKey('details-watchlist'),
           icon: _inWatchlist ? Icons.check_rounded : Icons.add_rounded,
           label: _inWatchlist ? l10n.inWatchlist : l10n.addWatchlist,
@@ -388,7 +428,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           enabled: !_busy,
           onTap: () => _toggle('watchlist', 'in_watchlist'),
         ),
-        _IconToggle(
+        DetailsIconButton(
           key: const ValueKey('details-favorite'),
           icon: _inFavorites
               ? Icons.favorite_rounded
@@ -562,8 +602,8 @@ class _GenreChip extends StatelessWidget {
 }
 
 /// Bouton d'action de la fiche, avec texte. [primary] : plein (Lecture).
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+class DetailsButton extends StatelessWidget {
+  const DetailsButton({
     super.key,
     required this.icon,
     required this.text,
@@ -634,8 +674,8 @@ class _ActionButton extends StatelessWidget {
 /// Bouton rond avec une seule icône (« + » pour « À regarder », cœur pour
 /// les favoris). Le libellé est lu par le lecteur d'écran et affiché en
 /// bulle quand le bouton a le focus.
-class _IconToggle extends StatefulWidget {
-  const _IconToggle({
+class DetailsIconButton extends StatefulWidget {
+  const DetailsIconButton({
     super.key,
     required this.icon,
     required this.label,
@@ -653,10 +693,10 @@ class _IconToggle extends StatefulWidget {
   final Color selectedColor;
 
   @override
-  State<_IconToggle> createState() => _IconToggleState();
+  State<DetailsIconButton> createState() => _DetailsIconButtonState();
 }
 
-class _IconToggleState extends State<_IconToggle> {
+class _DetailsIconButtonState extends State<DetailsIconButton> {
   bool _focused = false;
 
   @override
@@ -669,8 +709,8 @@ class _IconToggleState extends State<_IconToggle> {
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: (f) => setState(() => _focused = f),
-        child: Tooltip(
-          message: widget.label,
+        child: FocusHint(
+          label: widget.label,
           child: SizedBox(
             width: size,
             height: size,

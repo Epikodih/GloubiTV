@@ -41,6 +41,8 @@ pub struct ListQuery {
     pub genre: Option<String>,
     pub year: Option<String>,
     pub sort: Option<String>,
+    /// `top_level=true` : seulement ce qui n'a pas de parent.
+    pub top_level: Option<String>,
 }
 
 fn parse<T: std::str::FromStr>(field: &str, v: &Option<String>) -> ApiResult<Option<T>> {
@@ -63,7 +65,8 @@ fn visible(s: &Store, id: Id, vis: Visibility) -> ApiResult<Media> {
 }
 
 /// `GET /api/media` : `kind`, `parent_id`, `limit` (50), `offset`, et en plus
-/// `q` (recherche), `genre`, `year`, `sort` (`title`, `year`, `added`).
+/// `q` (recherche), `genre`, `year`, `sort` (`title`, `year`, `added`),
+/// `top_level` (`true` : seulement ce qui n'a pas de parent).
 pub async fn list(
     ctx: Ctx,
     State(state): State<AppState>,
@@ -121,6 +124,7 @@ pub async fn list(
         list: list.zip(user),
         max_age: parse("max_age", &q.max_age)?,
         parent_id: parse("parent_id", &q.parent_id)?,
+        top_level: parse::<bool>("top_level", &q.top_level)?.unwrap_or(false),
         search: q.q.clone().filter(|s| !s.trim().is_empty()),
         genre: q.genre.clone().filter(|s| !s.is_empty()),
         year: parse("year", &q.year)?,
@@ -294,9 +298,14 @@ pub async fn detail(
                     .unwrap_or(Value::Object(Default::default())),
                 ancestors,
                 children_count,
-                progress: progress
-                    .as_ref()
-                    .map(|p| views::progress_view(p, m.duration_s)),
+                progress: progress.as_ref().map(|p| {
+                    let mut v = views::progress_view(p, m.duration_s);
+                    // La musique repart toujours du début : pas de reprise.
+                    if m.kind == MediaKind::Track {
+                        v.resume_at_s = 0;
+                    }
+                    v
+                }),
                 is_watched,
                 playback_uri,
             })

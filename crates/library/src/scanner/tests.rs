@@ -311,6 +311,28 @@ fn albums_et_morceaux_seuls() {
     );
     let roots = list(&store, MediaQuery::default());
     assert!(roots.iter().any(|m| m.id == loose.id));
+
+    // Onglet Musique (téléphone) : artistes, albums et morceaux, mais du
+    // niveau du haut seulement : l'artiste et le morceau sans artiste, pas
+    // le contenu des albums.
+    let music = list(
+        &store,
+        MediaQuery {
+            kind: Some(MediaKind::Artist),
+            extra_kinds: vec![MediaKind::Album, MediaKind::Track],
+            top_level: true,
+            ..Default::default()
+        },
+    );
+    let mut got: Vec<_> = music.iter().map(|m| (m.kind, m.title.clone())).collect();
+    got.sort_by(|a, b| a.1.cmp(&b.1));
+    assert_eq!(
+        got,
+        vec![
+            (MediaKind::Artist, "Artiste".to_string()),
+            (MediaKind::Track, "Chanson".to_string()),
+        ]
+    );
 }
 
 #[test]
@@ -518,4 +540,30 @@ fn meme_album_dans_les_tags_un_seul_groupe() {
         1,
         "l'ancien artiste vide est supprimé"
     );
+}
+
+/// Source = le dossier de l'album (fichiers à la racine), tags illisibles au
+/// premier scan (lofty refusait le fichier) : le morceau
+/// reste seul. Au scan suivant, fichier inchangé mais tags lisibles : il
+/// rejoint son album et son artiste.
+#[test]
+fn morceau_sans_album_retente_ses_tags() {
+    let (store, sid) = setup();
+    let src = FakeSource::new(&["56 Nights.mp3"]);
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let t = by_uri(&store, "56 Nights.mp3").unwrap();
+    assert_eq!(t.parent_id, None);
+
+    src.tag("56 Nights.mp3", "Future", "56 Nights");
+    let r = Scanner::new(&store, &src, sid).scan().unwrap();
+    assert_eq!(r.unchanged, 1, "fichier inchangé");
+    let t = by_uri(&store, "56 Nights.mp3").unwrap();
+    let album = store.get_media(t.parent_id.unwrap()).unwrap().unwrap();
+    assert_eq!(
+        (album.kind, album.title.as_str()),
+        (MediaKind::Album, "56 Nights")
+    );
+    let artist = store.get_media(album.parent_id.unwrap()).unwrap().unwrap();
+    assert_eq!(artist.title, "Future");
+    assert_eq!(t.id, by_uri(&store, "56 Nights.mp3").unwrap().id);
 }

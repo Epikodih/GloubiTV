@@ -21,11 +21,14 @@ class MediaKitEngine extends PlaybackEngine {
       s.playing.listen((v) => _update((st) => st.copyWith(playing: v))),
       s.buffering.listen((v) => _update((st) => st.copyWith(buffering: v))),
       s.completed.listen((v) => _update((st) => st.copyWith(completed: v))),
-      s.position.listen((v) => _update((st) => st.copyWith(position: v))),
+      // Pendant l'ouverture d'une reprise, mpv annonce 0:00 : on garde la
+      // position de reprise, pour ne pas la publier (ni l'enregistrer).
+      s.position.listen((v) => _update((st) => st.copyWith(
+          position: resumedPosition(_resumeTo, v, (r) => _resumeTo = r)))),
       s.duration.listen((v) => _update((st) => st.copyWith(duration: v))),
       s.tracks.listen(_onTracks),
       s.track.listen(_onSelectedTrack),
-      s.error.listen((v) => _update((st) => st.copyWith(error: v))),
+      s.error.listen(_onError),
     ];
   }
 
@@ -46,6 +49,31 @@ class MediaKitEngine extends PlaybackEngine {
     if (!_disposed) _state.value = change(_state.value);
   }
 
+  // Codecs que ce lecteur ne sait pas décoder (vus pendant cette lecture).
+  final _badCodecs = <String>{};
+
+  /// Décodeur audio introuvable (ex. TrueHD) : ce n'est pas la fin de la
+  /// lecture. On passe à une piste qui se décode, avec un message passager.
+  void _onError(String error) {
+    final codec = undecodableCodec(error)?.toLowerCase();
+    final st = _state.value;
+    final current = st.audioTrack;
+    final isAudio = codec != null &&
+        (current?.codec?.toLowerCase() == codec ||
+            st.audioTracks.any((t) => t.codec?.toLowerCase() == codec));
+    if (!isAudio) {
+      _update((s) => s.copyWith(error: error));
+      return;
+    }
+    _badCodecs.add(codec);
+    final failed = current?.codec?.toLowerCase() == codec
+        ? current
+        : st.audioTracks.firstWhere((t) => t.codec?.toLowerCase() == codec);
+    final next = fallbackAudioTrack(st.audioTracks, failed, _badCodecs);
+    _update((s) => s.copyWith(notice: PlaybackNotice.audioUnsupported(codec)));
+    if (next != null) setAudioTrack(next);
+  }
+
   void _onTracks(Tracks tracks) {
     _audioById = {for (final t in realTracks(tracks.audio)) t.id: t};
     _subtitleById = {for (final t in realTracks(tracks.subtitle)) t.id: t};
@@ -53,6 +81,7 @@ class MediaKitEngine extends PlaybackEngine {
           audioTracks: _audioById.values.map(toMediaTrack).toList(),
           subtitleTracks: _subtitleById.values.map(toMediaTrack).toList(),
         ));
+    _syncSelected();
   }
 
   void _onSelectedTrack(Track track) {
@@ -62,17 +91,53 @@ class MediaKitEngine extends PlaybackEngine {
           audioTrack: audio == null ? null : toMediaTrack(audio),
           subtitleTrack: subtitle == null ? null : toMediaTrack(subtitle),
         ));
+    // « auto » : mpv a choisi lui-même (piste par défaut du fichier), sans
+    // dire laquelle. On la lui demande, sinon l'app affiche « aucune ».
+    if (track.audio.id == 'auto' || track.subtitle.id == 'auto') {
+      _syncSelected();
+    }
+  }
+
+  /// Pistes réellement actives d'après mpv (`current-tracks/...`), juste
+  /// après le chargement puis un peu plus tard (mpv choisit en démarrant).
+  void _syncSelected() {
+    _readSelected();
+    Timer(const Duration(milliseconds: 600), _readSelected);
+  }
+
+  Future<void> _readSelected() async {
+    final native = _player.platform;
+    if (_disposed || native is! NativePlayer) return;
+    try {
+      final aid = await native.getProperty('current-tracks/audio/id',
+          waitForInitialization: false);
+      final sid = await native.getProperty('current-tracks/sub/id',
+          waitForInitialization: false);
+      if (_disposed) return;
+      final audio = selectedTrack(aid, _audioById);
+      final subtitle = selectedTrack(sid, _subtitleById);
+      _update((st) => st.copyWith(
+            audioTrack: audio == null ? st.audioTrack : toMediaTrack(audio),
+            // Pas de piste de sous-titres active : vraiment désactivés.
+            subtitleTrack: subtitle == null ? null : toMediaTrack(subtitle),
+          ));
+    } catch (_) {
+      // Propriété absente (vieux mpv) : on garde ce que media_kit a dit.
+    }
   }
 
   @override
   Future<void> open(PlaybackSource source) async {
     // Nouveau média : on repart d'un état vierge (pas d'ancienne erreur).
+    _resumeTo = null;
     _update((_) => const PlaybackState());
     final media = Media(source.uri, httpHeaders: source.headers);
     if (source.start <= Duration.zero) {
       await _player.open(media);
       return;
     }
+    _resumeTo = source.start;
+    _update((st) => st.copyWith(position: source.start));
     // Reprise : on attend que mpv connaisse la durée avant d'aller à la
     // position, sinon la demande est ignorée. Fichier illisible : on lit
     // depuis le début (l'erreur s'affiche par le flux d'erreurs).
@@ -84,9 +149,15 @@ class MediaKitEngine extends PlaybackEngine {
       await seek(source.start);
     } on TimeoutException {
       // durée inconnue : pas de reprise
+      _resumeTo = null;
     }
+    // Filet : si mpv ne confirme jamais la position, on la libère.
+    Timer(const Duration(seconds: 3), () => _resumeTo = null);
     await _player.play();
   }
+
+  /// Reprise en cours d'ouverture : la position affichée et publiée.
+  Duration? _resumeTo;
 
   /// Attente maximale de la durée du fichier avant une reprise.
   static const startTimeout = Duration(seconds: 10);
@@ -109,7 +180,17 @@ class MediaKitEngine extends PlaybackEngine {
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
     final t = _audioById[track.id];
-    if (t != null) await _player.setAudioTrack(t);
+    if (t == null) return;
+    // mpv recharge le décodeur audio et peut se mettre en pause : la lecture
+    // reprend d'elle-même si elle avançait avant le changement.
+    final wasPlaying = _player.state.playing;
+    await _player.setAudioTrack(t);
+    if (wasPlaying) {
+      await _player.play();
+      // Certains fichiers repassent en pause un instant après : on vérifie.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (!_disposed && !_player.state.playing) await _player.play();
+    }
   }
 
   @override
@@ -160,6 +241,10 @@ class MediaKitEngine extends PlaybackEngine {
   }
 }
 
+/// Piste dont l'identifiant mpv est [mpvId] (`""` ou inconnu : aucune).
+@visibleForTesting
+T? selectedTrack<T>(String mpvId, Map<String, T> byId) => byId[mpvId.trim()];
+
 /// Retire les pistes virtuelles de mpv (`auto` : choix automatique,
 /// `no` : désactivée) pour ne garder que celles du fichier.
 @visibleForTesting
@@ -184,8 +269,26 @@ MediaTrack toMediaTrack(Object track) {
     id: id,
     title: title,
     language: language,
+    codec: switch (track) {
+      AudioTrack t => t.codec,
+      SubtitleTrack t => t.codec,
+      _ => null,
+    },
     // L'audiodescription ne concerne que les pistes audio.
     isAudioDescription:
         track is AudioTrack && MediaTrack.looksLikeAudioDescription(title),
   );
+}
+
+/// Position à publier pendant une reprise ([resumeTo]) : celle de reprise,
+/// tant que mpv n'y est pas arrivé (il annonce d'abord 0:00). Arrivé
+/// (moins de 2 s d'écart), [release] libère la reprise.
+Duration resumedPosition(
+    Duration? resumeTo, Duration actual, void Function(Duration?) release) {
+  if (resumeTo == null) return actual;
+  if ((actual - resumeTo).abs() < const Duration(seconds: 2)) {
+    release(null);
+    return actual;
+  }
+  return resumeTo;
 }

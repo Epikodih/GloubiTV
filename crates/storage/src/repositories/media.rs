@@ -142,7 +142,11 @@ impl MediaRepo for Store {
                 wh.push("m.parent_id = ?".into());
                 args.push(Value::Integer(pid));
             }
-            // Sans parent ni filtre : le niveau du haut (films, séries...).
+            // Demandé, ou sans parent ni filtre : le niveau du haut (films,
+            // séries, artistes...).
+            None if q.top_level => {
+                wh.push("m.parent_id IS NULL".into());
+            }
             None if q.kind.is_none()
                 && q.list.is_none()
                 && q.search.is_none()

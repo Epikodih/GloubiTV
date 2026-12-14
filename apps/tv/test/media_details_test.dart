@@ -315,11 +315,22 @@ void main() {
           200,
           {
             ...item,
+            if (id == 7) 'kind': 'track',
             'overview': 'Résumé.',
             'in_favorites': false,
             'in_watchlist': false
           }
         );
+      });
+      // Un morceau (pas un artiste, qui s'ouvre en page) : pochette carrée.
+      backend.on('GET', '/api/media', (_) {
+        final list = Map<String, dynamic>.of(
+            readFixture('media/list.json') as Map<String, dynamic>);
+        list['items'] = [
+          for (final m in (list['items'] as List).cast<Map<String, dynamic>>())
+            m['id'] == 7 ? {...m, 'kind': 'track'} : m,
+        ];
+        return (200, list);
       });
       await pumpLibrary(tester);
       final (moviePoster, movieCard) = await sizes(1);

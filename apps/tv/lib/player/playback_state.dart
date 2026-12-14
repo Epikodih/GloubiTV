@@ -34,7 +34,11 @@ class MediaTrack {
     this.title,
     this.language,
     this.isAudioDescription = false,
+    this.codec,
   });
+
+  /// Codec (ex. `aac`, `ac3`, `truehd`), peut être absent.
+  final String? codec;
 
   /// Identifiant propre au moteur (ex. `1`, `2` pour mpv).
   final String id;
@@ -83,6 +87,7 @@ class PlaybackState {
     this.audioTrack,
     this.subtitleTrack,
     this.error,
+    this.notice,
   });
 
   final bool playing;
@@ -107,6 +112,10 @@ class PlaybackState {
   /// Dernière erreur du moteur (fichier illisible, flux coupé…).
   final String? error;
 
+  /// Message passager qui n'arrête pas la lecture (ex. piste audio non
+  /// prise en charge, remplacée par une autre). Voir [PlaybackNotice].
+  final PlaybackNotice? notice;
+
   // Valeur sentinelle : permet à copyWith de remettre un champ à null.
   static const _keep = Object();
 
@@ -121,6 +130,7 @@ class PlaybackState {
     Object? audioTrack = _keep,
     Object? subtitleTrack = _keep,
     Object? error = _keep,
+    Object? notice = _keep,
   }) =>
       PlaybackState(
         playing: playing ?? this.playing,
@@ -137,5 +147,37 @@ class PlaybackState {
             ? this.subtitleTrack
             : subtitleTrack as MediaTrack?,
         error: identical(error, _keep) ? this.error : error as String?,
+        notice:
+            identical(notice, _keep) ? this.notice : notice as PlaybackNotice?,
       );
+}
+
+/// Message passager du lecteur : une piste audio dont le codec ne se décode
+/// pas ([codec], ex. `truehd`) a été remplacée par une autre.
+@immutable
+class PlaybackNotice {
+  const PlaybackNotice.audioUnsupported(this.codec);
+
+  final String codec;
+}
+
+/// Erreur de décodeur (`Failed to initialize a decoder for codec 'truehd'`) :
+/// le codec en cause, sinon `null` (vraie erreur de lecture).
+String? undecodableCodec(String error) => RegExp(
+      r"decoder for codec '([^']+)'",
+      caseSensitive: false,
+    ).firstMatch(error)?.group(1);
+
+/// Piste audio qui remplace une piste au codec [bad] : même langue si
+/// possible, sinon la première dont le codec se décode. `null` : aucune.
+MediaTrack? fallbackAudioTrack(
+    List<MediaTrack> tracks, MediaTrack? failed, Set<String> bad) {
+  final ok = [
+    for (final t in tracks)
+      if (t != failed && !bad.contains(t.codec?.toLowerCase())) t,
+  ];
+  if (ok.isEmpty) return null;
+  final lang = failed?.language?.toLowerCase();
+  return ok.firstWhere((t) => lang != null && t.language?.toLowerCase() == lang,
+      orElse: () => ok.first);
 }

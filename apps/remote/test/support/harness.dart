@@ -3,6 +3,8 @@ import 'package:epikodi_client/epikodi_client.dart';
 import 'package:epikodi_client/testing.dart';
 import 'package:epikodi_remote/app.dart';
 import 'package:epikodi_remote/deps.dart';
+import 'package:epikodi_remote/features/browse/library_screen.dart'
+    show MusicView, lastMusicView;
 import 'package:epikodi_remote/l10n/app_localizations.dart';
 import 'package:epikodi_remote/locale.dart';
 import 'package:epikodi_remote/remote/remote_events.dart';
@@ -121,6 +123,8 @@ Future<void> pumpRemote(
   Locale locale = const Locale('fr'),
   Size size = const Size(412, 915),
 }) async {
+  // Rangement de la musique : celui par défaut à chaque test.
+  lastMusicView = MusicView.artists;
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;

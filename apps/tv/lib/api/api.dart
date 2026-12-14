@@ -142,8 +142,12 @@ class Api {
   /// - [list] : `favorites` ou `watchlist` (listes du profil) ;
   /// - [query] : recherche dans tout le media center (titre) ;
   /// - [genre] : un genre exact (`genres` du média) ;
-  /// - [maxAge] : classification maximale (`age_rating` ≤ [maxAge]).
+  /// - [maxAge] : classification maximale (`age_rating` ≤ [maxAge]) ;
+  /// - [parentId] : le contenu d'un média (saisons d'une série, épisodes
+  ///   d'une saison, albums et morceaux seuls d'un artiste, morceaux d'un
+  ///   album), dans l'ordre (`sort_number`).
   Future<List<Map<String, dynamic>>> fetchMedia({
+    Object? parentId,
     String? kind,
     String? list,
     String? query,
@@ -152,6 +156,7 @@ class Api {
   }) async {
     final q = query?.trim() ?? '';
     final json = await _client.get('/api/media', query: {
+      if (parentId != null) ...{'parent_id': parentId, 'limit': 500},
       if (kind != null) 'kind': kind,
       if (list != null) 'list': list,
       if (q.isNotEmpty) 'q': q,
@@ -219,8 +224,26 @@ class Api {
   /// Le cœur répond avec l'état du lecteur, puis envoie à la TV l'événement
   /// `player.command` (`load`) qui ouvre le lecteur : la TV ne choisit jamais
   /// seule ce qu'elle lit. Rien à lire : [ApiException] `nothing_to_play`.
-  Future<void> play(Object mediaId, {bool resume = true}) => _client
-      .post('/api/player/play', body: {'media_id': mediaId, 'resume': resume});
+  ///
+  /// « Lire » lit dans l'ordre (`shuffle: false`, le mode aléatoire est
+  /// coupé) ; [playShuffled] mélange.
+  Future<void> play(Object mediaId, {bool resume = true}) =>
+      _client.post('/api/player/play',
+          body: {'media_id': mediaId, 'resume': resume, 'shuffle': false});
+
+  /// Ajoute [mediaId] (toutes ses feuilles : une série entière, un album)
+  /// à la file du cœur : [next] juste après le média en cours (« Lire
+  /// ensuite »), sinon à la fin (« Ajouter à la file »). POST /api/queue.
+  Future<void> enqueue(Object mediaId, {bool next = false}) =>
+      _client.post('/api/queue', body: {
+        'media_ids': [mediaId],
+        'mode': next ? 'next' : 'append',
+      });
+
+  /// Lecture aléatoire : le cœur active le mélange et part d'un élément
+  /// tiré au sort (`shuffle: true`).
+  Future<void> playShuffled(Object mediaId) => _client.post('/api/player/play',
+      body: {'media_id': mediaId, 'resume': false, 'shuffle': true});
 
   // ----------------------------------------------------------------- interne
 

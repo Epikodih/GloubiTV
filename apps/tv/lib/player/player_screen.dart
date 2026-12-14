@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/focus_hint.dart';
 import 'playback_engine.dart';
 import 'playback_state.dart';
 import 'subtitle_style.dart';
@@ -31,7 +32,22 @@ class PlayerScreen extends StatefulWidget {
     this.subtitleStyle = const SubtitleStyle(),
     this.onSubtitleStyleChanged,
     this.onClosing,
+    this.open = true,
+    this.onMinimize,
+    this.shouldRelease,
   });
+
+  /// Ouvre [source] au démarrage. Faux quand on rouvre en grand une musique
+  /// qui jouait déjà dans la barre du bas.
+  final bool open;
+
+  /// Musique : « Réduire » (et Retour) ferme l'écran sans couper le son, la
+  /// lecture continue dans la barre du bas. Absent : pas de bouton.
+  final VoidCallback? onMinimize;
+
+  /// Faux quand l'écran se ferme pour passer en barre du bas : le moteur
+  /// n'est alors ni libéré ni arrêté.
+  final bool Function()? shouldRelease;
 
   /// Moteur de lecture. L'écran l'ouvre, puis le libère en se fermant.
   final PlaybackEngine engine;
@@ -90,19 +106,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _engine.state.addListener(_onEngineState);
     _subtitleStyle.addListener(
         () => widget.onSubtitleStyleChanged?.call(_subtitleStyle.value));
-    _engine.open(widget.source);
+    if (widget.open) _engine.open(widget.source);
     _scheduleHide();
   }
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _noticeTimer?.cancel();
     _engine.state.removeListener(_onEngineState);
     _rootFocus.dispose();
     _playFocus.dispose();
     _subtitleStyle.dispose();
-    widget.onClosing?.call(_engine.state.value);
-    _engine.dispose();
+    if (widget.shouldRelease?.call() ?? true) {
+      widget.onClosing?.call(_engine.state.value);
+      _engine.dispose();
+    }
     super.dispose();
   }
 
@@ -111,8 +130,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   // Réagit seulement aux changements lecture ↔ arrêt (pas à chaque position) :
   // en pause, en erreur ou à la fin, les contrôles restent visibles.
+  // Message passager affiché (piste remplacée…), et quand l'effacer.
+  PlaybackNotice? _notice;
+  PlaybackNotice? _seenNotice;
+  Timer? _noticeTimer;
+
   void _onEngineState() {
     final s = _engine.state.value;
+    if (s.notice != null && !identical(s.notice, _seenNotice)) {
+      _seenNotice = s.notice;
+      _noticeTimer?.cancel();
+      _noticeTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _notice = null);
+      });
+      setState(() => _notice = s.notice);
+    }
     final running = s.playing && s.error == null && !s.completed;
     if (running == _wasRunning) return;
     _wasRunning = running;
@@ -168,7 +200,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final key = event.logicalKey;
 
     if (_backKeys.contains(key)) {
-      Navigator.of(context).maybePop();
+      // Musique : Retour réduit le lecteur, le son continue.
+      final minimize = widget.onMinimize;
+      if (minimize != null) {
+        minimize();
+      } else {
+        Navigator.of(context).maybePop();
+      }
       return KeyEventResult.handled;
     }
 
@@ -236,41 +274,68 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // Les touches non traitées par les boutons remontent jusqu'à ce nœud.
         focusNode: _rootFocus,
         onKeyEvent: _onKey,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // La vidéo n'a pas de sens pour le lecteur d'écran.
-            ExcludeSemantics(
-              child: ValueListenableBuilder<SubtitleStyle>(
-                valueListenable: _subtitleStyle,
-                builder: (context, style, _) =>
-                    _engine.buildVideo(context, subtitleStyle: style),
-              ),
-            ),
-            ValueListenableBuilder<PlaybackState>(
-              valueListenable: _engine.state,
-              builder: (context, state, _) => _StatusLayer(state: state),
-            ),
-            // Masqué : contrôles retirés de l'arbre (focus et lecteur d'écran).
-            AnimatedOpacity(
-              opacity: _controlsVisible ? 1 : 0,
-              duration: reduce ? Duration.zero : AppDurations.normal,
-              child: _controlsVisible
-                  ? ValueListenableBuilder<PlaybackState>(
-                      valueListenable: _engine.state,
-                      builder: (context, state, _) => _Controls(
-                        title: widget.source.title,
-                        state: state,
-                        playFocus: _playFocus,
-                        onTogglePlay: _engine.togglePlay,
-                        onRewind: () => _seekBy(-PlayerScreen.rewindStep),
-                        onForward: () => _seekBy(PlayerScreen.forwardStep),
-                        onTracks: _openTrackPanel,
+        // Souris : la bouger (ou cliquer sur la vidéo) affiche les contrôles.
+        child: MouseRegion(
+          onHover: (_) => _showControls(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: _showControls,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // La vidéo n'a pas de sens pour le lecteur d'écran.
+                ExcludeSemantics(
+                  child: ValueListenableBuilder<SubtitleStyle>(
+                    valueListenable: _subtitleStyle,
+                    builder: (context, style, _) =>
+                        _engine.buildVideo(context, subtitleStyle: style),
+                  ),
+                ),
+                ValueListenableBuilder<PlaybackState>(
+                  valueListenable: _engine.state,
+                  builder: (context, state, _) => _StatusLayer(state: state),
+                ),
+                // Message passager, en haut (ne coupe pas la lecture).
+                if (_notice != null)
+                  Positioned(
+                    top: AppSpacing.overscanV + AppSpacing.md,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: _NoticeBanner(
+                        key: const ValueKey('player-notice'),
+                        text: switch (_notice!) {
+                          PlaybackNotice(:final codec) =>
+                            AppLocalizations.of(context)!
+                                .playerAudioUnsupported(codec.toUpperCase()),
+                        },
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                    ),
+                  ),
+                // Masqué : contrôles retirés de l'arbre (focus et lecteur d'écran).
+                AnimatedOpacity(
+                  opacity: _controlsVisible ? 1 : 0,
+                  duration: reduce ? Duration.zero : AppDurations.normal,
+                  child: _controlsVisible
+                      ? ValueListenableBuilder<PlaybackState>(
+                          valueListenable: _engine.state,
+                          builder: (context, state, _) => _Controls(
+                            title: widget.source.title,
+                            state: state,
+                            playFocus: _playFocus,
+                            onTogglePlay: _engine.togglePlay,
+                            onRewind: () => _seekBy(-PlayerScreen.rewindStep),
+                            onForward: () => _seekBy(PlayerScreen.forwardStep),
+                            onTracks: _openTrackPanel,
+                            onClose: () => Navigator.of(context).maybePop(),
+                            onMinimize: widget.onMinimize,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -342,6 +407,8 @@ class _Controls extends StatelessWidget {
     required this.onRewind,
     required this.onForward,
     required this.onTracks,
+    required this.onClose,
+    this.onMinimize,
   });
 
   final String title;
@@ -351,6 +418,12 @@ class _Controls extends StatelessWidget {
   final VoidCallback onRewind;
   final VoidCallback onForward;
   final VoidCallback onTracks;
+
+  /// Quitter le lecteur (à la souris ; Retour fait de même au clavier).
+  final VoidCallback onClose;
+
+  /// Musique : réduire en barre du bas (la lecture continue).
+  final VoidCallback? onMinimize;
 
   @override
   Widget build(BuildContext context) {
@@ -379,12 +452,13 @@ class _Controls extends StatelessWidget {
                 AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.md),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Semantics(
                   header: true,
                   child: Text(title,
                       style: AppText.headline,
+                      textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                 ),
@@ -423,6 +497,13 @@ class _Controls extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       _ControlButton(
+                        key: const ValueKey('player-close'),
+                        icon: Icons.close_rounded,
+                        label: l10n.playerClose,
+                        onTap: onClose,
+                      ),
+                      const SizedBox(width: AppSpacing.xl),
+                      _ControlButton(
                         icon: Icons.replay_10,
                         label: l10n.playerRewind,
                         onTap: onRewind,
@@ -449,6 +530,15 @@ class _Controls extends StatelessWidget {
                         label: l10n.playerTracks,
                         onTap: onTracks,
                       ),
+                      if (onMinimize != null) ...[
+                        const SizedBox(width: AppSpacing.md),
+                        _ControlButton(
+                          key: const ValueKey('player-minimize'),
+                          icon: Icons.keyboard_arrow_down_rounded,
+                          label: l10n.playerMinimize,
+                          onTap: onMinimize!,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -465,6 +555,7 @@ class _Controls extends StatelessWidget {
 /// blanc épais), libellé lu par le lecteur d'écran.
 class _ControlButton extends StatelessWidget {
   const _ControlButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -483,18 +574,48 @@ class _ControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.textScalerOf(context).scale(large ? 96 : 72);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: FocusableCard(
-        focusNode: focusNode,
-        autofocus: autofocus,
-        onTap: onTap,
-        borderRadius: 999,
-        semanticLabel: label,
-        child: Center(
-          child: Icon(icon, size: size * 0.55, color: AppColors.text),
+    return FocusHint(
+      label: label,
+      above: true,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: FocusableCard(
+          focusNode: focusNode,
+          autofocus: autofocus,
+          onTap: onTap,
+          borderRadius: 999,
+          semanticLabel: label,
+          child: Center(
+            child: Icon(icon, size: size * 0.55, color: AppColors.text),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
+          const SizedBox(width: AppSpacing.sm),
+          Flexible(child: Text(text, style: AppText.label)),
+        ]),
       ),
     );
   }

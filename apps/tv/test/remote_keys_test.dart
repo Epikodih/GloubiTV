@@ -364,6 +364,47 @@ void main() {
     });
   });
 
+  testWidgets('langue changée sur la TV : annoncée au téléphone par le cœur',
+      (tester) async {
+    final before = appLocale.value;
+    addTearDown(() => appLocale.value = before);
+    final link = FakeLink();
+    final backend = FixtureBackend();
+    await tester.pumpWidget(MaterialApp(
+      home: RemoteKeyListener(
+        baseUrl: 'http://tv.test',
+        navigator: GlobalKey<NavigatorState>(),
+        createLink: () => link,
+        createClient: () => fixtureClient(backend),
+        child: const SizedBox(),
+      ),
+    ));
+    appLocale.value = const Locale('fr');
+    await tester.pump();
+    backend.requests.clear();
+
+    // Bouton FR / EN de la TV (ou compte choisi) : le cœur relaie.
+    appLocale.value = const Locale('en');
+    await tester.pump();
+    expect(backend.calls('POST', '/api/remote/shortcut').single.json,
+        {'shortcut': 'language', 'language': 'en'});
+
+    // Langue venue du téléphone : appliquée, mais pas renvoyée.
+    link.emit({
+      'type': 'remote.shortcut',
+      'data': {'shortcut': 'language', 'language': 'fr'}
+    });
+    await tester.pump();
+    expect(appLocale.value, const Locale('fr'));
+    expect(backend.calls('POST', '/api/remote/shortcut'), hasLength(1));
+
+    // La TV rechange ensuite : annoncée de nouveau.
+    appLocale.value = const Locale('en');
+    await tester.pump();
+    expect(backend.calls('POST', '/api/remote/shortcut'), hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('raccourci langue : la TV passe en anglais puis en français', () {
     final before = appLocale.value;
     addTearDown(() => appLocale.value = before);

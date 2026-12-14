@@ -22,6 +22,7 @@ use epikodi_domain::source::{check_source_uri, Protocol, Source, SourceStatus};
 use epikodi_domain::Id;
 use epikodi_library::enrichment::Enricher;
 use epikodi_library::scanner::{ScanControl, ScanPhase, Scanner};
+use epikodi_sources::local::normalize_file_uri;
 
 use crate::auth::Ctx;
 use crate::error::{ApiError, ApiResult};
@@ -62,7 +63,9 @@ pub async fn create(
     JsonBody(req): JsonBody<CreateSourceRequest>,
 ) -> ApiResult<(StatusCode, Json<SourceView>)> {
     ctx.settings()?;
-    let uri = req.uri.trim().trim_end_matches('/').to_string();
+    // Adresse encodée (`Mes%20films`) : décodée, sinon le dossier reste
+    // introuvable.
+    let uri = normalize_file_uri(req.uri.trim().trim_end_matches('/'));
     let protocol = match req.protocol {
         Some(p) => p,
         None => protocol_of(&uri)?,
@@ -144,7 +147,7 @@ pub async fn scan_sources(
     let targets: Vec<&Source> = if req.uris.is_empty() {
         all.iter().collect()
     } else {
-        let norm = |u: &str| u.trim().trim_end_matches('/').to_string();
+        let norm = |u: &str| normalize_file_uri(u.trim().trim_end_matches('/'));
         let mut out = Vec::new();
         for uri in &req.uris {
             match all.iter().find(|s| norm(&s.uri) == norm(uri)) {

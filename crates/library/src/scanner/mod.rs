@@ -323,7 +323,10 @@ impl<'a, R: LibraryRepo + ?Sized> Scanner<'a, R> {
             if unchanged(m, entry) {
                 // Un voisin a changé : l'album peut changer d'artiste (un
                 // « feat. » ajouté en fait une compilation...).
-                if prep.regroup.contains(album_group_dir(&entry.relative_path)) {
+                // Morceau resté sans album ni artiste (tags illisibles lors
+                // d'un scan précédent) : on retente, c'est peu coûteux.
+                let orphan = m.kind == MediaKind::Track && m.parent_id.is_none();
+                if orphan || prep.regroup.contains(album_group_dir(&entry.relative_path)) {
                     if let Some(rec) = self.recognize(entry, ctx, prep) {
                         self.relink(m, rec)?;
                     }

@@ -79,7 +79,8 @@ impl ProgressRepo for Store {
             .prepare(&format!(
                 "SELECT {COLS}, w.media_id, w.position_s, w.is_watched, w.last_played_at
                  {FROM} JOIN watch_progress w ON w.media_id = m.id
-                 WHERE w.user_id = ?1 AND w.is_watched = 0 AND w.position_s > 0 AND {}
+                 WHERE w.user_id = ?1 AND w.is_watched = 0 AND w.position_s > 0
+                   AND m.kind != 'track' AND {}
                  ORDER BY w.last_played_at DESC LIMIT ?2",
                 listed(vis)
             ))

@@ -1,5 +1,6 @@
 // Paramètres : dossiers scannés par le media center (menu du profil).
 import 'package:design_system/design_system.dart';
+import 'package:epikodi_tv/library/scan_indicator.dart';
 import 'package:epikodi_tv/api/api.dart';
 import 'package:epikodi_tv/library/library_screen.dart';
 import 'package:epikodi_tv/library/library_sidebar.dart';
@@ -73,7 +74,8 @@ void main() {
     });
   });
 
-  testWidgets('menu de gauche : pas de « Paramètres » (menu du profil seulement)',
+  testWidgets(
+      'menu de gauche : pas de « Paramètres » (menu du profil seulement)',
       (tester) async {
     await pumpTv(
       tester,
@@ -268,6 +270,69 @@ void main() {
         'uris': ['file:///D:/Films']
       });
       expect(message(tester), fr.scanStarted('Films'));
+    });
+
+    testWidgets(
+        'scan d\'un dossier : animation dès le clic, progression, '
+        'puis bilan', (tester) async {
+      await pumpSources(tester);
+      Finder inRow(int id, String k) =>
+          find.descendant(of: key('source-$id'), matching: key(k));
+      expect(inRow(1, 'source-scanning'), findsNothing);
+
+      await tester.tap(inRow(1, 'source-scan'));
+      await tester.pump();
+      // Dès le clic, avant même la réponse du cœur.
+      expect(inRow(1, 'source-scanning'), findsOneWidget);
+      expect(inRow(2, 'source-scanning'), findsNothing);
+      await settle(tester);
+
+      // Le cœur avance : 3 / 6.
+      scanStatus.value = {
+        'running': true,
+        'source_id': 1,
+        'phase': 'processing',
+        'current_source': 'Films',
+        'processed': 3,
+        'total': 6,
+      };
+      await tester.pump();
+      expect(
+          tester
+              .widget<LinearProgressIndicator>(inRow(1, 'source-progress'))
+              .value,
+          0.5);
+      expect(key('scan-running'), findsOneWidget);
+      expect(find.text(fr.scanProcessingSource('Films', 3, 6)), findsOneWidget);
+
+      // Fin : bilan, liste rechargée, plus d'animation.
+      final gets = backend.calls('GET', '/api/sources').length;
+      scanStatus.value = {
+        'running': false,
+        'source_id': 1,
+        'finished_at': '2026-12-14T18:00:00Z',
+        'added': 2,
+      };
+      await settle(tester);
+      expect(key('scan-done'), findsOneWidget);
+      expect(find.textContaining(fr.scanAdded(2)), findsOneWidget);
+      expect(inRow(1, 'source-scanning'), findsNothing);
+      expect(backend.calls('GET', '/api/sources').length, gets + 1);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(key('scan-done'), findsNothing);
+    });
+
+    testWidgets('scan fini avant d\'ouvrir l\'écran : pas de bilan affiché',
+        (tester) async {
+      scanStatus.value = {
+        'running': false,
+        'finished_at': '2026-12-14T17:49:11Z',
+        'added': 3,
+      };
+      await pumpSources(tester);
+      expect(key('scan-done'), findsNothing);
+      expect(key('scan-running'), findsNothing);
     });
 
     testWidgets('« Tout scanner » : POST /api/sources/scan sans corps',

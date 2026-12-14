@@ -271,4 +271,309 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pinPadErase => 'Effacer';
+
+  @override
+  String get tabRemote => 'Télécommande';
+
+  @override
+  String get tabLibrary => 'Médiathèque';
+
+  @override
+  String get tabHome => 'Accueil';
+
+  @override
+  String get tabMovies => 'Films';
+
+  @override
+  String get tabSeries => 'Séries';
+
+  @override
+  String get tabMusic => 'Musique';
+
+  @override
+  String get tabPodcasts => 'Podcasts';
+
+  @override
+  String get libraryNeedsProfile =>
+      'Choisis un profil sur la TV pour parcourir la médiathèque.';
+
+  @override
+  String get searchHint => 'Rechercher un titre';
+
+  @override
+  String get searchLabel => 'Rechercher dans la médiathèque';
+
+  @override
+  String get searchClear => 'Effacer la recherche';
+
+  @override
+  String get noResults => 'Aucun résultat.';
+
+  @override
+  String get emptyCategory => 'Rien ici pour le moment.';
+
+  @override
+  String get noMediaYet => 'Rien à reprendre ni de nouveauté pour le moment.';
+
+  @override
+  String get libraryLoadError => 'Impossible de charger la médiathèque.';
+
+  @override
+  String get homeResume => 'Reprendre la lecture';
+
+  @override
+  String get homeRecent => 'Derniers ajouts';
+
+  @override
+  String get emptyContainer => 'Ce média est vide.';
+
+  @override
+  String get sectionSeasons => 'Saisons';
+
+  @override
+  String get sectionEpisodes => 'Épisodes';
+
+  @override
+  String get sectionArtists => 'Artistes';
+
+  @override
+  String get sectionAlbums => 'Albums';
+
+  @override
+  String get sectionTracks => 'Morceaux';
+
+  @override
+  String get kindMovie => 'Film';
+
+  @override
+  String get kindSeries => 'Série';
+
+  @override
+  String get kindSeason => 'Saison';
+
+  @override
+  String get kindEpisode => 'Épisode';
+
+  @override
+  String get kindArtist => 'Artiste';
+
+  @override
+  String get kindAlbum => 'Album';
+
+  @override
+  String get kindTrack => 'Morceau';
+
+  @override
+  String get kindPodcast => 'Podcast';
+
+  @override
+  String get kindPodcastEpisode => 'Épisode de podcast';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Saison $number';
+  }
+
+  @override
+  String episodeNumber(int number) {
+    return 'Épisode $number';
+  }
+
+  @override
+  String trackNumber(int number) {
+    return 'Piste $number';
+  }
+
+  @override
+  String durationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String durationHours(int hours, int minutes) {
+    return '$hours h $minutes';
+  }
+
+  @override
+  String get unavailable => 'Indisponible';
+
+  @override
+  String get fileMissing => 'Le fichier a disparu : lecture impossible.';
+
+  @override
+  String get allAges => 'Tous publics';
+
+  @override
+  String ageRating(int age) {
+    return '$age ans et plus';
+  }
+
+  @override
+  String get play => 'Lecture';
+
+  @override
+  String get pause => 'Pause';
+
+  @override
+  String get playOnTv => 'Lire sur la TV';
+
+  @override
+  String playTitleOnTv(String title) {
+    return 'Lire $title sur la TV';
+  }
+
+  @override
+  String resumeAt(String time) {
+    return 'Reprendre à $time';
+  }
+
+  @override
+  String get restart => 'Recommencer';
+
+  @override
+  String get playShuffle => 'Lecture aléatoire';
+
+  @override
+  String get playNext => 'Lire ensuite';
+
+  @override
+  String get addToQueue => 'Ajouter à la file';
+
+  @override
+  String get playingOnTv => 'Lecture lancée sur la TV.';
+
+  @override
+  String get addedNext => 'Sera lu juste après.';
+
+  @override
+  String get addedToQueue => 'Ajouté à la file.';
+
+  @override
+  String get nothingToPlay => 'Rien à lire ici.';
+
+  @override
+  String get playRequestError => 'La TV n\'a pas pu lancer la lecture.';
+
+  @override
+  String get nowPlaying => 'En cours';
+
+  @override
+  String get nothingPlaying => 'Rien en cours de lecture.';
+
+  @override
+  String get playerMinimize => 'Réduire le lecteur';
+
+  @override
+  String get playerReconnecting => 'Reconnexion…';
+
+  @override
+  String miniPlayerSemantics(String title, String position, String duration) {
+    return 'En cours : $title, $position sur $duration. Ouvrir le lecteur';
+  }
+
+  @override
+  String spokenTime(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String positionSemantics(String position, String duration) {
+    return '$position sur $duration';
+  }
+
+  @override
+  String get previous => 'Précédent';
+
+  @override
+  String get next => 'Suivant';
+
+  @override
+  String seekBack(int seconds) {
+    return 'Reculer de $seconds secondes';
+  }
+
+  @override
+  String seekForward(int seconds) {
+    return 'Avancer de $seconds secondes';
+  }
+
+  @override
+  String get mute => 'Couper le son';
+
+  @override
+  String get unmute => 'Remettre le son';
+
+  @override
+  String volumeSemantics(int level) {
+    return 'Volume $level %';
+  }
+
+  @override
+  String get shuffleOn => 'Aléatoire activé';
+
+  @override
+  String get shuffleOff => 'Aléatoire désactivé';
+
+  @override
+  String get repeatOff => 'Répétition désactivée';
+
+  @override
+  String get repeatAll => 'Tout répéter';
+
+  @override
+  String get repeatOne => 'Répéter ce morceau';
+
+  @override
+  String get audioTrack => 'Piste audio';
+
+  @override
+  String get subtitles => 'Sous-titres';
+
+  @override
+  String get subtitlesOff => 'Sans sous-titres';
+
+  @override
+  String get queueTitle => 'File d\'attente';
+
+  @override
+  String get queueEmpty => 'La file est vide.';
+
+  @override
+  String get queueClear => 'Tout vider';
+
+  @override
+  String get queueCurrent => 'En cours';
+
+  @override
+  String queueRemove(String title) {
+    return 'Retirer $title de la file';
+  }
+
+  @override
+  String queueWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'File d\'attente · $count éléments',
+      one: 'File d\'attente · 1 élément',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get queuePlayInOrder => 'Lire dans l\'ordre';
+
+  @override
+  String get playerTvToggle => 'Réduire ou agrandir le lecteur sur la TV';
+
+  @override
+  String get tabFavorites => 'Favoris';
+
+  @override
+  String get tabWatchlist => 'Ma liste';
+
+  @override
+  String moreOptionsFor(String title) {
+    return 'Plus d\'options pour $title';
+  }
 }

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../library/scan_indicator.dart';
 import '../widgets/pill_button.dart';
 import '../widgets/round_button.dart';
 
@@ -45,10 +46,49 @@ class _SourcesScreenState extends State<SourcesScreen> {
   String? _message;
   bool _error = false;
 
+  /// Scans demandés ici, pas encore commencés côté cœur : l'animation part
+  /// dès le clic. `all` : « Tout scanner ».
+  final Set<Object?> _pending = {};
+
+  @override
+  void initState() {
+    super.initState();
+    scanStatus.addListener(_onScanStatus);
+  }
+
   @override
   void dispose() {
+    scanStatus.removeListener(_onScanStatus);
     _path.dispose();
     super.dispose();
+  }
+
+  bool get _running => scanStatus.value?['running'] == true;
+
+  void _onScanStatus() {
+    if (!mounted) return;
+    setState(() {
+      if (_running) {
+        _pending.clear();
+      } else {
+        // Fin du scan : dates et nombres de médias à jour.
+        _pending.clear();
+        _future = widget.api.fetchSources();
+      }
+    });
+  }
+
+  /// Source en cours de scan (ou demandée à l'instant).
+  bool _scanning(Map<String, dynamic> source) {
+    if (_pending.contains(source['id']) || _pending.contains('all')) {
+      return true;
+    }
+    final st = scanStatus.value;
+    if (st == null || st['running'] != true) return false;
+    final sid = st['source_id'];
+    if (sid != null) return sid == source['id'];
+    final current = st['current_source'];
+    return current == null || current == source['name'];
   }
 
   void _back() => Navigator.of(context).pop(_changed);
@@ -103,10 +143,12 @@ class _SourcesScreenState extends State<SourcesScreen> {
   Future<void> _scan(Map<String, dynamic> source) async {
     final l10n = AppLocalizations.of(context)!;
     try {
+      setState(() => _pending.add(source['id']));
       await widget.api.scanSources(uris: ['${source['uri']}']);
       _changed = true;
       _say(l10n.scanStarted('${source['name']}'));
     } catch (e) {
+      setState(_pending.clear);
       _say(_errorText(e), error: true);
     }
   }
@@ -115,13 +157,26 @@ class _SourcesScreenState extends State<SourcesScreen> {
   Future<void> _scanAll() async {
     final l10n = AppLocalizations.of(context)!;
     try {
+      setState(() => _pending.add('all'));
       final started = await widget.api.scanSources();
       _changed = true;
       _say(l10n.scanAllStarted(started.length));
       _reload();
     } catch (e) {
+      setState(_pending.clear);
       _say(_errorText(e), error: true);
     }
+  }
+
+  /// Avancement du scan de [source] (0 à 1), `null` : indéterminé.
+  double? _rowProgress(Map<String, dynamic> source) {
+    final st = scanStatus.value;
+    if (st == null || st['running'] != true || st['phase'] != 'processing') {
+      return null;
+    }
+    final total = (st['total'] as num?)?.toInt() ?? 0;
+    final done = (st['processed'] as num?)?.toInt() ?? 0;
+    return total > 0 ? (done / total).clamp(0.0, 1.0) : null;
   }
 
   Future<void> _remove(Map<String, dynamic> source) async {
@@ -286,6 +341,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 child: _SourceRow(
                   key: ValueKey('source-${s['id']}'),
                   source: s,
+                  scanning: _scanning(s),
+                  progress: _rowProgress(s),
                   onScan: () => _scan(s),
                   onRemove: () => _remove(s),
                 ),
@@ -321,6 +378,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       children: [
                         header,
                         const SizedBox(height: AppSpacing.md),
+                        // Scan en cours (ou son bilan) : ici seulement.
+                        const ScanIndicator(),
+                        const SizedBox(height: AppSpacing.sm),
                         Expanded(
                           child: SingleChildScrollView(
                             child: Column(
@@ -370,11 +430,17 @@ class _SourceRow extends StatelessWidget {
   const _SourceRow({
     super.key,
     required this.source,
+    required this.scanning,
+    required this.progress,
     required this.onScan,
     required this.onRemove,
   });
 
   final Map<String, dynamic> source;
+
+  /// Scan de cette source en cours : icône qui tourne et barre.
+  final bool scanning;
+  final double? progress;
   final VoidCallback onScan;
   final VoidCallback onRemove;
 
@@ -397,76 +463,146 @@ class _SourceRow extends StatelessWidget {
             .format(scannedAt.toLocal()));
     final count = source['media_count'];
 
+    final icon = Icon(
+      source['protocol'] == 'local' ? Icons.folder_rounded : Icons.lan_rounded,
+      size: scaler.scale(40),
+      color: AppColors.text,
+    );
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surfaceHigh.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+            color: scanning
+                ? AppBrand.violet.withValues(alpha: 0.6)
+                : Colors.transparent),
       ),
-      child: Row(
-        children: [
-          Icon(
-            source['protocol'] == 'local'
-                ? Icons.folder_rounded
-                : Icons.lan_rounded,
-            size: scaler.scale(40),
-            color: AppColors.text,
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${source['name']}',
-                    style: AppText.body.copyWith(fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text('${source['uri']}',
-                    style: AppText.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: AppSpacing.xs / 2),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs / 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              scanning
+                  ? _Spinning(
+                      key: const ValueKey('source-scanning'),
+                      size: scaler.scale(40))
+                  : icon,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Text('${source['name']}',
+                        style:
+                            AppText.body.copyWith(fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    Text('${source['uri']}',
+                        style: AppText.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.xs / 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(Icons.circle,
-                            size: scaler.scale(14), color: statusColor),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(statusText,
-                            style: AppText.label.copyWith(color: statusColor)),
+                        if (scanning)
+                          Text(
+                              progress == null
+                                  ? l10n.scanRunning
+                                  : '${l10n.scanRunning} · ${(progress! * 100).round()} %',
+                              style: AppText.label
+                                  .copyWith(color: AppBrand.violet))
+                        else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.circle,
+                                  size: scaler.scale(14), color: statusColor),
+                              const SizedBox(width: AppSpacing.xs),
+                              Text(statusText,
+                                  style: AppText.label
+                                      .copyWith(color: statusColor)),
+                            ],
+                          ),
+                        Text(scanText, style: AppText.label),
+                        if (count is int)
+                          Text(l10n.sourceMediaCount(count),
+                              style: AppText.label),
                       ],
                     ),
-                    Text(scanText, style: AppText.label),
-                    if (count is int)
-                      Text(l10n.sourceMediaCount(count), style: AppText.label),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              RoundButton(
+                key: const ValueKey('source-scan'),
+                icon: Icons.refresh_rounded,
+                semantic: l10n.rescan,
+                onTap: onScan,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              RoundButton(
+                key: const ValueKey('source-remove'),
+                icon: Icons.delete_outline_rounded,
+                semantic: l10n.removeSource,
+                onTap: onRemove,
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          RoundButton(
-            key: const ValueKey('source-scan'),
-            icon: Icons.refresh_rounded,
-            semantic: l10n.rescan,
-            onTap: onScan,
+        ),
+        if (scanning)
+          LinearProgressIndicator(
+            key: const ValueKey('source-progress'),
+            value: progress,
+            minHeight: 4,
+            backgroundColor: Colors.transparent,
+            color: AppBrand.violet,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          RoundButton(
-            key: const ValueKey('source-remove'),
-            icon: Icons.delete_outline_rounded,
-            semantic: l10n.removeSource,
-            onTap: onRemove,
-          ),
-        ],
-      ),
+      ]),
     );
   }
+}
+
+/// Icône de scan qui tourne (figée si les animations sont coupées).
+class _Spinning extends StatefulWidget {
+  const _Spinning({super.key, required this.size});
+
+  final double size;
+
+  @override
+  State<_Spinning> createState() => _SpinningState();
+}
+
+class _SpinningState extends State<_Spinning>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+        turns: _c,
+        child:
+            Icon(Icons.sync_rounded, size: widget.size, color: AppBrand.violet),
+      );
 }
 
 class _ConfirmDialog extends StatelessWidget {

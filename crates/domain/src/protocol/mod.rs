@@ -581,6 +581,11 @@ pub struct PlayRequest {
     /// Reprendre là où on s'était arrêté (vrai par défaut).
     #[serde(default)]
     pub resume: Option<bool>,
+    /// Mode de lecture choisi avec le bouton : `false` (« Lire ») dans
+    /// l'ordre, `true` (« Lecture aléatoire ») mélangé, en commençant par un
+    /// élément tiré au sort. Absent : le mode en cours est gardé.
+    #[serde(default)]
+    pub shuffle: Option<bool>,
 }
 
 /// Commandes de la télécommande (`POST /api/player/command`).
@@ -694,6 +699,9 @@ pub enum RemoteShortcut {
     SwitchProfile,
     /// Change la langue de la TV (`language` : `fr` ou `en`).
     Language,
+    /// Musique : réduit le lecteur de la TV en barre flottante, ou
+    /// l'agrandit s'il l'est déjà (sans effet sur une vidéo).
+    PlayerToggle,
 }
 
 /// `POST /api/remote/shortcut`.

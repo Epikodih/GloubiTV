@@ -89,7 +89,7 @@ void main() {
     await transition(tester);
 
     expect(backend.last('POST', '/api/player/play')?.body,
-        {'media_id': 2, 'resume': true});
+        {'media_id': 2, 'resume': true, 'shuffle': false});
     expect(find.byType(PlayerScreen), findsOneWidget);
     expect(engines.single.opened?.title, 'Sintel');
     await unmount(tester);
@@ -135,7 +135,7 @@ void main() {
       await transition(tester);
 
       expect(backend.last('POST', '/api/player/play')?.body,
-          {'media_id': 2, 'resume': false});
+          {'media_id': 2, 'resume': false, 'shuffle': false});
       expect(find.byType(PlayerScreen), findsOneWidget);
       await unmount(tester);
     });
@@ -239,11 +239,14 @@ void main() {
               }
             ));
     await pumpLibrary(tester);
-    await openDetails(tester, 6);
-    await tester.tap(playButton());
+    // Une série s'ouvre en page (saisons, épisodes), pas en popup.
+    await tester.tap(find.byKey(const ValueKey('media-6')));
+    await settle(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('browse-play')));
     await transition(tester);
     expect(backend.last('POST', '/api/player/play')?.body,
-        {'media_id': 6, 'resume': true});
+        {'media_id': 6, 'resume': true, 'shuffle': false});
     await unmount(tester);
   });
 }

@@ -81,7 +81,7 @@ PIN : 5 essais puis verrouillage 60 s (`429 pin_locked`, `details.retry_after_s`
 | Route | Accès | Notes |
 |---|---|---|
 | `GET /api/home` | profil | reprise, derniers ajouts, favoris, rubriques (compteurs), widgets d'extensions |
-| `GET /api/media` | profil | `kind`, `parent_id`, `limit` (50, max 500), `offset`, `q` (recherche sans accents), `genre`, `year`, `sort` (`title`, `year`, `added`). Erreurs : `422 invalid_query`, `404 media_not_found` |
+| `GET /api/media` | profil | `kind`, `parent_id`, `limit` (50, max 500), `offset`, `q` (recherche sans accents), `genre`, `year`, `sort` (`title`, `year`, `added`), `top_level=true` (niveau du haut seulement, même avec `kind` : artistes, et albums ou morceaux sans artiste). Erreurs : `422 invalid_query`, `404 media_not_found` |
 | `GET /api/media/genres`, `/years` | profil | `{"genres": [{"value", "count"}]}` |
 | `GET /api/media/recent`, `/continue` | profil | `?limit=` |
 | `GET /api/media/{id}` | profil | `media/get_response.json` : fiche, fil d'Ariane, progression, vu, favori ; `playback_uri` seulement pour l'app TV |
@@ -160,7 +160,7 @@ Le scan est toujours incrémental :
 | Route | Accès | Notes |
 |---|---|---|
 | `GET /api/player` | jeton | `player/state.json` |
-| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles ; une série reprend au premier épisode non vu), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) |
+| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles, placées devant la file juste après le média en cours, sans la vider ni dupliquer ; une série reprend au premier épisode non vu), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) ; `shuffle` : `false` dans l'ordre (« Lire »), `true` mélangé depuis un élément tiré au sort (« Lecture aléatoire »), absent : mode gardé |
 | `POST /api/player/command` | jeton | `{"action": ...}` : `play`, `pause`, `toggle`, `stop`, `next`, `previous`, `seek` (`position_s`), `seek_relative` (`delta_s`), `volume` (`level`), `volume_up`, `volume_down`, `mute`, `unmute`, `audio_track` (`id`), `subtitle_track` (`id` ou `null`), `subtitle_delay` (`delay_ms`), `shuffle` (`enabled`), `repeat` (`mode`: `off`/`one`/`all`) |
 | `POST /api/player/state` | **local** | l'app TV publie l'état réel (`status`, `position_s`, `duration_s`, pistes) ; le cœur sauvegarde la reprise (toutes les 10 s, et à la pause / l'arrêt / la fin) et enchaîne le suivant à `ended` |
 | `POST /api/player/cast` | jeton | « Envoyer vers la télé » : `{"url": "https://...", "kind": "video"|"audio", "title"?}` |
@@ -196,7 +196,7 @@ Permissions : `network`, `library.read`, `library.write`, `playback.control`,
 | `player.command` | instruction pour l'app TV (`load`, `play`, `pause`, `seek`, `volume`...) |
 | `queue.changed` | file modifiée |
 | `input` | touche de la télécommande (pour l'app TV) |
-| `remote.text`, `remote.shortcut` | texte tapé et raccourci (profil, langue) de la télécommande (pour l'app TV) |
+| `remote.text`, `remote.shortcut` | texte tapé et raccourci (`profile`, `switch_profile`, `language`, `player_toggle` : réduire / agrandir le lecteur de musique) de la télécommande (pour l'app TV) |
 | `text_input` | champ texte qui a le focus sur la TV (pour la télécommande, qui ouvre son clavier) |
 | `device.revoked` | un téléphone a été désappairé ; son propre WebSocket reçoit `unauthorized` et se ferme aussitôt |
 | `profile.changed`, `preferences.changed` | profil actif ou préférences (thème à chaud) |
@@ -222,7 +222,7 @@ Ceux de `fixtures/README.md`, plus :
 | `route_not_found` | 404 | route inconnue |
 | `poster_not_found`, `source_not_found`, `playlist_not_found`, `playlist_item_not_found`, `queue_item_not_found`, `extension_not_found`, `device_not_found` | 404 | |
 | `playlist_name_taken`, `source_exists`, `extension_already_installed`, `extension_not_newer` | 409 | |
-| `nothing_to_play`, `scan_in_progress` | 409 | |
+| `nothing_to_play`, `scan_in_progress`, `end_of_queue`, `start_of_queue` | 409 | `end_of_queue` : « suivant » à la main sur le dernier élément (la lecture continue) |
 | `extension_invalid` | 422 | manifeste ou paquet invalide |
 | `provider_unavailable` | 503 | fournisseur d'informations injoignable (hors ligne) |
 | `payload_too_large` | 413 | fichier envoyé trop gros |
