@@ -392,14 +392,28 @@ impl<'a, R: LibraryRepo + ?Sized> Scanner<'a, R> {
         Some(rec)
     }
 
-    /// Range à nouveau un média existant si sa reconnaissance a changé de
-    /// place (type, parent, numéro). Une correction manuelle est respectée.
+    /// Range à nouveau un média existant si sa reconnaissance a changé :
+    /// place (type, parent, numéro) ou ce que le fichier dit (titre, année,
+    /// après un renommage ou de nouveaux tags). Un titre venu d'un
+    /// fournisseur d'infos reste tant que le fichier dit la même chose. Une
+    /// correction manuelle est respectée.
     fn relink(&self, old: &Media, rec: Recognized) -> DomainResult<()> {
         if old.match_status == MatchStatus::Manual {
             return Ok(());
         }
         let p = self.place(rec)?;
-        if p.kind == old.kind && p.parent_id == old.parent_id && p.sort_number == old.sort_number {
+        let moved =
+            p.kind != old.kind || p.parent_id != old.parent_id || p.sort_number != old.sort_number;
+        let renamed = match self.repo.file_title(old.id)? {
+            Some((title, year)) => p.title != title || p.year != year,
+            // Base d'avant 0004 : seul un non reconnu affiche le titre du
+            // fichier ; un titre de fournisseur est gardé.
+            None => {
+                old.match_status == MatchStatus::Unmatched
+                    && (p.title != old.title || p.year != old.year)
+            }
+        };
+        if !moved && !renamed {
             return Ok(());
         }
         let mut m = NewMedia {

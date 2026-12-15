@@ -94,6 +94,9 @@ pub trait LibraryRepo {
     /// Range autrement un média reconnu à nouveau (fichier déplacé ou
     /// renommé) : type, parent, titre, année, numéro, statut de reconnaissance.
     fn relink_media(&self, id: Id, m: &NewMedia) -> DomainResult<()>;
+    /// Titre et année que le fichier donnait (nom ou tags) au dernier scan,
+    /// `None` si inconnus (base d'avant la migration 0004).
+    fn file_title(&self, id: Id) -> DomainResult<Option<(String, Option<i32>)>>;
     /// Après un scan : supprime les conteneurs vides (série, saison, artiste,
     /// album) et cache (`missing`) ceux dont plus aucun enfant n'est disponible.
     fn refresh_containers(&self) -> DomainResult<()>;

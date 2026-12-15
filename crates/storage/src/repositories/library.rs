@@ -71,8 +71,10 @@ impl LibraryRepo for Store {
             .execute(
                 "INSERT INTO media (parent_id, kind, title, year, duration_s, sort_number, age_rating,
                     match_status, source_id, uri, parent_dir, size_bytes, modified_at, fingerprint,
-                    status, last_seen_at, added_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'available', ?15, ?15)",
+                    status, last_seen_at, added_at, file_title, file_year)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'available', ?15, ?15,
+                    CASE WHEN ?10 IS NULL THEN NULL ELSE ?3 END,
+                    CASE WHEN ?10 IS NULL THEN NULL ELSE ?4 END)",
                 params![
                     m.parent_id,
                     kind.as_str(),
@@ -156,7 +158,8 @@ impl LibraryRepo for Store {
             .execute(
                 "UPDATE media SET kind = ?2, parent_id = ?3, title = ?4, year = ?5,
                     sort_number = ?6, match_status = ?7,
-                    duration_s = COALESCE(?8, duration_s)
+                    duration_s = COALESCE(?8, duration_s),
+                    file_title = ?4, file_year = ?5
                  WHERE id = ?1",
                 params![
                     id,
@@ -176,6 +179,22 @@ impl LibraryRepo for Store {
             return Err(DomainError::NotFound { entity: "média" });
         }
         Ok(())
+    }
+
+    fn file_title(&self, id: Id) -> DomainResult<Option<(String, Option<i32>)>> {
+        self.conn
+            .query_row(
+                "SELECT file_title, file_year FROM media WHERE id = ?1",
+                params![id],
+                |r| {
+                    let title: Option<String> = r.get(0)?;
+                    let year: Option<i32> = r.get(1)?;
+                    Ok(title.map(|t| (t, year)))
+                },
+            )
+            .optional()
+            .map(Option::flatten)
+            .map_err(db_err)
     }
 
     fn refresh_containers(&self) -> DomainResult<()> {

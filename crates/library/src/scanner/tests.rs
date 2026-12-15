@@ -257,6 +257,105 @@ fn episode_deplace_change_de_serie_et_de_numero() {
 }
 
 #[test]
+fn film_renomme_prend_le_nouveau_titre_et_la_nouvelle_annee() {
+    let (store, sid) = setup();
+    let src = FakeSource::new(&["Films/Inception (2009).mkv"]);
+    src.same_content("Films/Inception (2009).mkv", "inc");
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let before = by_uri(&store, "Films/Inception (2009).mkv").unwrap();
+    assert_eq!(before.year, Some(2009));
+
+    // Même place (un film, sans parent) : seuls le titre et l'année changent.
+    src.set(&["Films/Inception Director's Cut (2010).mkv"]);
+    src.same_content("Films/Inception Director's Cut (2010).mkv", "inc");
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let after = by_uri(&store, "Films/Inception Director's Cut (2010).mkv").unwrap();
+    assert_eq!(after.id, before.id);
+    assert_eq!(
+        (after.title.as_str(), after.year),
+        ("Inception Director's Cut", Some(2010))
+    );
+}
+
+#[test]
+fn morceau_retague_prend_le_nouveau_titre() {
+    let (store, sid) = setup();
+    let path = "Musique/Album/01.mp3";
+    let tags = |title: &str, year| AudioTags {
+        title: Some(title.into()),
+        artist: Some("Artiste".into()),
+        album: Some("Album".into()),
+        track_number: Some(1),
+        year: Some(year),
+        ..Default::default()
+    };
+    let src = FakeSource::new(&[path]);
+    src.tags
+        .lock()
+        .unwrap()
+        .insert(format!("file:///media/{path}"), tags("Intro", 2020));
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let before = by_uri(&store, path).unwrap();
+    assert_eq!(before.title, "Intro");
+
+    // Tags corrigés : le fichier est réécrit (nouvelle date).
+    src.tags
+        .lock()
+        .unwrap()
+        .insert(format!("file:///media/{path}"), tags("Ouverture", 2020));
+    src.set_entries(vec![entry(path, 1000, "2026-02-01T00:00:00Z")]);
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let after = by_uri(&store, path).unwrap();
+    assert_eq!(after.id, before.id);
+    assert_eq!(after.parent_id, before.parent_id, "même album");
+    assert_eq!(after.title, "Ouverture");
+}
+
+#[test]
+fn titre_du_fournisseur_garde_tant_que_le_fichier_dit_pareil() {
+    let (store, sid) = setup();
+    let path = "Films/sintel (2010).mkv";
+    let src = FakeSource::new(&[path]);
+    src.same_content(path, "sintel");
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let id = by_uri(&store, path).unwrap().id;
+    // Enrichi par un fournisseur d'infos.
+    store
+        .patch_media(
+            id,
+            &epikodi_domain::media::MediaPatch {
+                title: Some("Sintel".into()),
+                year: Some(Some(2010)),
+                match_status: Some(MatchStatus::Auto),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    // Fichier réécrit au même nom : le titre du fournisseur reste.
+    src.set_entries(vec![entry(path, 2000, "2026-02-01T00:00:00Z")]);
+    src.same_content(path, "sintel");
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let kept = by_uri(&store, path).unwrap();
+    assert_eq!(
+        (kept.title.as_str(), kept.match_status),
+        ("Sintel", MatchStatus::Auto)
+    );
+
+    // Renommé : le fichier dit autre chose, il l'emporte (à ré-enrichir).
+    let renamed = "Films/Sintel Le Retour (2012).mkv";
+    src.set(&[renamed]);
+    src.same_content(renamed, "sintel");
+    Scanner::new(&store, &src, sid).scan().unwrap();
+    let after = by_uri(&store, renamed).unwrap();
+    assert_eq!(after.id, id);
+    assert_eq!(
+        (after.title.as_str(), after.year, after.match_status),
+        ("Sintel Le Retour", Some(2012), MatchStatus::Unmatched)
+    );
+}
+
+#[test]
 fn correction_manuelle_jamais_deplacee() {
     let (store, sid) = setup();
     let old = "Série A - S01E01.mkv";

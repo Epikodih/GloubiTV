@@ -331,4 +331,35 @@ mod tests {
             .unwrap();
         assert!(pin.is_none());
     }
+
+    #[test]
+    fn migration_0004_retient_le_titre_des_fichiers_non_reconnus() {
+        let conn = crate::db::open_in_memory().unwrap();
+        for sql in [
+            include_str!("../../migrations/schema.sql"),
+            include_str!("../../migrations/0002_profiles_devices.sql"),
+            include_str!("../../migrations/0003_watchlist.sql"),
+        ] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute_batch(
+            "INSERT INTO media (kind, title, year, uri, match_status)
+               VALUES ('movie', 'sintel', 2010, 'file:///a.mkv', 'unmatched'),
+                      ('movie', 'Sintel', 2010, 'file:///b.mkv', 'auto');",
+        )
+        .unwrap();
+        crate::migrate::run(&conn).unwrap();
+        let said = |uri: &str| -> (Option<String>, Option<i32>) {
+            conn.query_row(
+                "SELECT file_title, file_year FROM media WHERE uri = ?1",
+                [uri],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(said("file:///a.mkv"), (Some("sintel".into()), Some(2010)));
+        // Titre de fournisseur : on ne sait pas ce que disait le fichier.
+        assert_eq!(said("file:///b.mkv"), (None, None));
+    }
 }
