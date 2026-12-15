@@ -69,8 +69,8 @@ epikodi/
 │   │   └── src/               # provider.rs (trait), tmdb.rs, musicbrainz.rs, mock.rs
 │   │
 │   ├── extensions/            # hôte WASM
-│   │   └── src/               # manifest.rs, permissions.rs, runtime.rs (wasmtime),
-│   │                          #   lifecycle.rs, supervisor.rs
+│   │   └── src/               # manifest.rs, permissions.rs, runtime.rs (trait),
+│   │                          #   wasm.rs (wasmi), host.rs, lifecycle.rs, supervisor.rs
 │   │
 │   ├── api/                   # axum
 │   │   └── src/               # http/ (santé, appairage), ws/ (commandes + événements),
@@ -105,9 +105,10 @@ epikodi/
 │   └── design_system/         # design_system : composants, focus unique,
 │                              #   thèmes à chaud, contrastes AA
 │
-├── extensions/
-│   └── sdk/                   # SDK + les 3 extensions livrées
-│                              #   (source de contenus, fournisseur d'infos, widget/service)
+├── extensions/                # workspace à part, compilé en wasm32 (`just extensions`)
+│   ├── sdk/                   # SDK : ABI, appels à l'hôte, faux hôte de test
+│   ├── archive/ omdb/ sleeptimer/   # les 3 extensions livrées (source, metadata, widget)
+│   └── tests/                 # crash, loop, memory, sneaky : preuves d'isolation
 ├── themes/                    # default/  alternative/
 ├── fixtures/                  # commands/  events/  pairing/   (le contrat)
 ├── scripts/                   # setup-dev.sh / .ps1, install-demo/

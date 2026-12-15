@@ -44,7 +44,7 @@ class FloatingTabBar extends StatelessWidget {
       color: AppColors.surface,
       elevation: 10,
       shadowColor: Colors.black,
-      shape: const StadiumBorder(
+      shape: StadiumBorder(
         side: BorderSide(color: AppColors.surfaceHigh, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
@@ -67,7 +67,7 @@ class FloatingTabBar extends StatelessWidget {
                 width: tabWidth,
                 // Dégradé bleu → violet de la marque, comme les boutons de
                 // la télécommande.
-                child: const DecoratedBox(
+                child: DecoratedBox(
                   key: ValueKey('tab-indicator'),
                   decoration: ShapeDecoration(
                     gradient: AppBrand.gradient,

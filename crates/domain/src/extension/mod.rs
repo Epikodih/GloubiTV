@@ -160,6 +160,52 @@ impl Grants {
     }
 }
 
+/// Version de l'API hôte (fonctions offertes aux extensions). Une extension
+/// qui attend une version plus récente est refusée à l'installation.
+pub const HOST_API_VERSION: u32 = 1;
+
+/// Type d'un réglage : la TV en déduit le contrôle à afficher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingKind {
+    /// Texte libre.
+    Text,
+    /// Texte caché (clé d'API) : jamais renvoyé en clair aux apps.
+    Secret,
+    Bool,
+    Number,
+    /// Une valeur parmi `options`.
+    Choice,
+}
+
+/// Réglage déclaré dans le manifeste (`[[setting]]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingSpec {
+    pub key: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    pub kind: SettingKind,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub default: serde_json::Value,
+}
+
+impl SettingSpec {
+    /// La valeur a-t-elle le bon type pour ce réglage ?
+    pub fn accepts(&self, v: &serde_json::Value) -> bool {
+        use serde_json::Value as V;
+        match (self.kind, v) {
+            (_, V::Null) => true,
+            (SettingKind::Text | SettingKind::Secret, V::String(s)) => s.len() <= 1024,
+            (SettingKind::Bool, V::Bool(_)) => true,
+            (SettingKind::Number, V::Number(_)) => true,
+            (SettingKind::Choice, V::String(s)) => self.options.iter().any(|o| o == s),
+            _ => false,
+        }
+    }
+}
+
 /// Manifeste d'une extension (`manifest.toml` ou `manifest.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -179,10 +225,52 @@ pub struct Manifest {
     /// Réglages proposés à l'utilisateur, avec leurs valeurs par défaut.
     #[serde(default)]
     pub settings: serde_json::Map<String, serde_json::Value>,
+    /// Version de l'API hôte attendue.
+    #[serde(default = "default_api_version")]
+    pub api_version: u32,
+    /// Domaines joignables avec la permission `network` (sous-domaines
+    /// compris). Obligatoire si `network` est demandée : une extension
+    /// n'a jamais « tout internet ».
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Réglages typés, avec libellé (formulaire généré par la TV).
+    #[serde(default, rename = "setting", alias = "settings_schema")]
+    pub setting_specs: Vec<SettingSpec>,
+    /// Types de médias pris en charge (extensions `metadata`).
+    #[serde(default)]
+    pub media_kinds: Vec<String>,
 }
 
 fn default_entry() -> String {
     "extension.wasm".into()
+}
+
+fn default_api_version() -> u32 {
+    HOST_API_VERSION
+}
+
+/// Nom de domaine simple : `archive.org`, `www.omdbapi.com`.
+fn is_domain(d: &str) -> bool {
+    let labels: Vec<&str> = d.split('.').collect();
+    labels.len() >= 2
+        && d.len() <= 253
+        && labels.iter().all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
+        && !labels.last().unwrap().chars().all(|c| c.is_ascii_digit())
+}
+
+/// `host` appartient-il à un des `domains` (égal ou sous-domaine) ?
+pub fn host_allowed(host: &str, domains: &[String]) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    domains
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
 impl Manifest {
@@ -221,7 +309,68 @@ impl Manifest {
         if seen.len() != self.permissions.len() {
             return Err(DomainError::validation("permissions", "en double"));
         }
+        if self.api_version == 0 || self.api_version > HOST_API_VERSION {
+            return Err(DomainError::validation(
+                "api_version",
+                format!(
+                    "version {} non prise en charge (hôte : {HOST_API_VERSION})",
+                    self.api_version
+                ),
+            ));
+        }
+        if let Some(d) = self.domains.iter().find(|d| !is_domain(d)) {
+            return Err(DomainError::validation(
+                "domains",
+                format!("« {d} » n'est pas un nom de domaine"),
+            ));
+        }
+        if self.permissions.contains(&Permission::Network) && self.domains.is_empty() {
+            return Err(DomainError::validation(
+                "domains",
+                "obligatoire avec la permission network",
+            ));
+        }
+        let mut keys: Vec<&str> = self.setting_specs.iter().map(|s| s.key.as_str()).collect();
+        keys.sort();
+        keys.dedup();
+        if keys.len() != self.setting_specs.len() {
+            return Err(DomainError::validation("setting", "clé en double"));
+        }
+        for spec in &self.setting_specs {
+            if spec.key.is_empty() || spec.label.trim().is_empty() {
+                return Err(DomainError::validation(
+                    "setting",
+                    "clé et libellé obligatoires",
+                ));
+            }
+            if spec.kind == SettingKind::Choice && spec.options.is_empty() {
+                return Err(DomainError::validation(
+                    "setting",
+                    format!("« {} » : options obligatoires", spec.key),
+                ));
+            }
+            if !spec.accepts(&spec.default) {
+                return Err(DomainError::validation(
+                    "setting",
+                    format!("« {} » : valeur par défaut invalide", spec.key),
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// Valeurs par défaut des réglages : `[settings]` puis `[[setting]]`.
+    pub fn default_settings(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut out = self.settings.clone();
+        for spec in &self.setting_specs {
+            out.insert(spec.key.clone(), spec.default.clone());
+        }
+        out
+    }
+
+    /// Réglage typé déclaré pour `key`.
+    pub fn setting(&self, key: &str) -> Option<&SettingSpec> {
+        self.setting_specs.iter().find(|s| s.key == key)
     }
 }
 
@@ -298,7 +447,46 @@ mod tests {
             permissions: vec![Permission::Network, Permission::UiHome],
             entry: "extension.wasm".into(),
             settings: Default::default(),
+            api_version: 1,
+            domains: vec!["open-meteo.com".into()],
+            setting_specs: vec![],
+            media_kinds: vec![],
         }
+    }
+
+    #[test]
+    fn domaines_et_version_d_api() {
+        let mut m = manifest();
+        m.domains.clear();
+        assert!(m.validate().is_err(), "network sans domaine");
+        let mut m = manifest();
+        m.domains = vec!["192.168.1.1".into()];
+        assert!(m.validate().is_err(), "adresse IP refusée");
+        let mut m = manifest();
+        m.api_version = HOST_API_VERSION + 1;
+        assert!(m.validate().is_err());
+        let d = vec!["archive.org".to_string()];
+        assert!(host_allowed("archive.org", &d));
+        assert!(host_allowed("ia800.us.archive.org", &d));
+        assert!(!host_allowed("evilarchive.org", &d));
+        assert!(!host_allowed("archive.org.evil.com", &d));
+    }
+
+    #[test]
+    fn reglages_types() {
+        let mut m = manifest();
+        m.setting_specs = vec![SettingSpec {
+            key: "quality".into(),
+            label: "Qualité".into(),
+            kind: SettingKind::Choice,
+            options: vec!["auto".into(), "720p".into()],
+            default: "auto".into(),
+        }];
+        assert!(m.validate().is_ok());
+        assert_eq!(m.default_settings()["quality"], "auto");
+        assert!(!m.setting_specs[0].accepts(&"1080p".into()));
+        m.setting_specs[0].default = "4k".into();
+        assert!(m.validate().is_err());
     }
 
     #[test]

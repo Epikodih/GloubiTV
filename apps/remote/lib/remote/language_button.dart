@@ -24,7 +24,7 @@ class LanguageToggle extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: AppColors.surface,
-        shape: const StadiumBorder(
+        shape: StadiumBorder(
             side: BorderSide(color: AppColors.surfaceHigh, width: 2)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -39,12 +39,12 @@ class LanguageToggle extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.translate_rounded,
+                Icon(Icons.translate_rounded,
                     size: 20, color: AppColors.textMuted),
                 const SizedBox(width: 6),
                 Text(
                   current.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: AppColors.text,

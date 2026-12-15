@@ -12,8 +12,7 @@ use epikodi_domain::ports::{ExtensionRepo, FavoriteRepo, MediaRepo, PlaylistRepo
 use epikodi_domain::profile::Preferences;
 use epikodi_domain::protocol::{
     Event, HomeResponse, HomeSection, MediaIdsRequest, MediaItems, PlaylistDetail, PlaylistEntry,
-    PlaylistList, PlaylistNameRequest, PlaylistView, PreferencesResponse, ThemeList, ThemeView,
-    WidgetView,
+    PlaylistList, PlaylistNameRequest, PlaylistView, PreferencesResponse, WidgetView,
 };
 use epikodi_domain::Id;
 
@@ -67,7 +66,7 @@ pub async fn home(ctx: Ctx, State(state): State<AppState>) -> ApiResult<Json<Hom
                 kind: None,
                 count: extensions.iter().filter(|e| e.enabled).count() as u64,
             });
-            let widgets = extensions
+            let widgets: Vec<WidgetView> = extensions
                 .iter()
                 .filter(|e| {
                     e.enabled
@@ -77,11 +76,17 @@ pub async fn home(ctx: Ctx, State(state): State<AppState>) -> ApiResult<Json<Hom
                 .map(|e| WidgetView {
                     extension_id: e.id.clone(),
                     name: e.name.clone(),
+                    content: None,
                 })
                 .collect();
             Ok((recent, favorites, sections, widgets))
         })
         .await?;
+    // Contenu des widgets, hors du verrou de la base.
+    let mut widgets = widgets;
+    for w in &mut widgets {
+        w.content = crate::http::extensions::render_widget(&state, &w.extension_id).await;
+    }
     Ok(Json(HomeResponse {
         continue_watching,
         recently_added: views::media_items(&recent),
@@ -313,6 +318,19 @@ pub async fn patch_preferences(
     let prefs: Preferences = serde_json::from_value(value)
         .map_err(|e| ApiError::validation("preferences", e.to_string()))?;
     prefs.validate()?;
+    if prefs.theme != profile.preferences.theme {
+        let st = state.clone();
+        let wanted = prefs.theme.clone();
+        let exists = tokio::task::spawn_blocking(move || {
+            let list = crate::http::themes::available(&st);
+            list.is_empty() && wanted == "default" || list.iter().any(|t| t.id == wanted)
+        })
+        .await
+        .map_err(ApiError::internal)?;
+        if !exists {
+            return Err(ApiError::validation("theme", "thème inconnu"));
+        }
+    }
     let id = profile.id;
     let saved = prefs.clone();
     state
@@ -320,40 +338,4 @@ pub async fn patch_preferences(
         .await?;
     state.emit(Event::PreferencesChanged { profile_id: id });
     Ok(Json(PreferencesResponse { preferences: prefs }))
-}
-
-/// `GET /api/themes` : thèmes installés (interchangeables à chaud via
-/// `preferences.theme`).
-pub async fn themes(_: Ctx, State(state): State<AppState>) -> ApiResult<Json<ThemeList>> {
-    let mut themes = Vec::new();
-    if let Some(dir) = &state.config.themes_dir {
-        if let Ok(read) = std::fs::read_dir(dir) {
-            for e in read.flatten().filter(|e| e.path().is_dir()) {
-                let id = e.file_name().to_string_lossy().into_owned();
-                if id.starts_with('.') {
-                    continue;
-                }
-                let name = std::fs::read_to_string(e.path().join("theme.json"))
-                    .ok()
-                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                    .and_then(|v| v["name"].as_str().map(String::from))
-                    .unwrap_or_else(|| id.clone());
-                themes.push(ThemeView { id, name });
-            }
-        }
-    }
-    if themes.is_empty() {
-        themes = vec![
-            ThemeView {
-                id: "default".into(),
-                name: "Par défaut".into(),
-            },
-            ThemeView {
-                id: "alternative".into(),
-                name: "Alternatif".into(),
-            },
-        ];
-    }
-    themes.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(Json(ThemeList { themes }))
 }

@@ -1,0 +1,7 @@
+id = "test.loop"
+name = "Test : loop"
+version = "1.0.0"
+author = "Tests"
+description = "Extension de test (isolation) : loop."
+type = "widget"
+permissions = ["ui.home"]

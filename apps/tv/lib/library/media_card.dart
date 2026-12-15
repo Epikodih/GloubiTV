@@ -2,6 +2,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/theme_controller.dart';
 import 'library_section.dart';
 
 /// Une affiche de média, sélectionnable à la télécommande.
@@ -164,9 +165,13 @@ class KindBadge extends StatelessWidget {
 /// - musique et podcasts : carrée, comme une pochette d'album.
 Size posterSize(BuildContext context, MediaFamily? family) {
   final scaler = MediaQuery.textScalerOf(context);
+  // Taille des affiches choisie par le thème (`home.poster_scale`).
+  final k = appTheme.home.posterScale;
   return switch (family) {
-    MediaFamily.music || MediaFamily.podcast => Size.square(scaler.scale(220)),
-    _ => Size(scaler.scale(200), scaler.scale(300)),
+    MediaFamily.music ||
+    MediaFamily.podcast =>
+      Size.square(scaler.scale(220 * k)),
+    _ => Size(scaler.scale(200 * k), scaler.scale(300 * k)),
   };
 }
 

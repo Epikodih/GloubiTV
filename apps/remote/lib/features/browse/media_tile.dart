@@ -96,7 +96,7 @@ class MediaTile extends StatelessWidget {
               : Text(facts, style: RemoteText.muted.copyWith(fontSize: 14)),
           onTap: () => openMediaPage(context, item),
           trailing: isContainer(kind)
-              ? const ExcludeSemantics(
+              ? ExcludeSemantics(
                   child: Icon(Icons.chevron_right_rounded,
                       color: AppColors.textMuted))
               : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -107,7 +107,7 @@ class MediaTile extends StatelessWidget {
                       constraints:
                           const BoxConstraints(minWidth: 48, minHeight: 48),
                       onPressed: missing ? null : onPlay,
-                      icon: const Icon(Icons.play_circle_fill_rounded,
+                      icon: Icon(Icons.play_circle_fill_rounded,
                           color: AppColors.primary, size: 34),
                     ),
                   if (!missing)
@@ -117,7 +117,7 @@ class MediaTile extends StatelessWidget {
                       constraints:
                           const BoxConstraints(minWidth: 40, minHeight: 48),
                       onPressed: () => showMediaOptions(context, item),
-                      icon: const Icon(Icons.more_vert_rounded,
+                      icon: Icon(Icons.more_vert_rounded,
                           color: AppColors.textMuted),
                     ),
                 ]),

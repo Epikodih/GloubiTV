@@ -4,19 +4,19 @@ import 'package:flutter/material.dart';
 /// Tailles de texte pour un téléphone tenu à la main. Les couleurs, le
 /// dégradé et la mascotte viennent du design system, comme sur la TV.
 abstract final class RemoteText {
-  static const display = TextStyle(
+  static TextStyle get display => TextStyle(
     fontSize: 40,
     fontWeight: FontWeight.w700,
     color: AppColors.text,
-    fontFeatures: [FontFeature.tabularFigures()],
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static const headline = TextStyle(
+  static TextStyle get headline => TextStyle(
       fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.text);
-  static const title = TextStyle(
+  static TextStyle get title => TextStyle(
       fontSize: 19, fontWeight: FontWeight.w600, color: AppColors.text);
-  static const body =
+  static TextStyle get body =>
       TextStyle(fontSize: 16, height: 1.4, color: AppColors.text);
-  static const muted =
+  static TextStyle get muted =>
       TextStyle(fontSize: 15, height: 1.4, color: AppColors.textMuted);
 }
 
@@ -25,7 +25,7 @@ ThemeData remoteTheme() {
   final base = AppTheme.dark();
   final border = OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppRadius.md),
-    borderSide: const BorderSide(color: AppColors.surfaceHigh, width: 2),
+    borderSide: BorderSide(color: AppColors.surfaceHigh, width: 2),
   );
   return base.copyWith(
     textTheme: base.textTheme.copyWith(
@@ -46,16 +46,16 @@ ThemeData remoteTheme() {
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+          borderSide: BorderSide(color: AppColors.primary, width: 2)),
       errorBorder: border.copyWith(
-          borderSide: const BorderSide(color: AppColors.error, width: 2)),
+          borderSide: BorderSide(color: AppColors.error, width: 2)),
       focusedErrorBorder: border.copyWith(
-          borderSide: const BorderSide(color: AppColors.error, width: 2)),
+          borderSide: BorderSide(color: AppColors.error, width: 2)),
       errorStyle: RemoteText.muted.copyWith(color: AppColors.error),
       errorMaxLines: 3,
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: AppColors.surface),
+    dialogTheme: DialogThemeData(backgroundColor: AppColors.surface),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: AppColors.primary),
+        ProgressIndicatorThemeData(color: AppColors.primary),
   );
 }

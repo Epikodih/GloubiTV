@@ -157,7 +157,7 @@ class MiniPlayer extends StatelessWidget {
                                       if (subtitle != null)
                                         Row(children: [
                                           if (!playback.connected) ...[
-                                            const Icon(
+                                            Icon(
                                                 Icons.sync_problem_rounded,
                                                 size: 16,
                                                 color: AppColors.textMuted),
@@ -249,7 +249,7 @@ class _QueueBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: RemoteText.title.copyWith(fontSize: 16)),
               ),
-              const Icon(Icons.keyboard_arrow_up_rounded,
+              Icon(Icons.keyboard_arrow_up_rounded,
                   color: AppColors.textMuted),
             ]),
           ),

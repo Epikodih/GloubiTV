@@ -23,7 +23,11 @@ class LibrarySidebar extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     required this.onOpenChanged,
+    this.showOnline = false,
   });
+
+  /// Affiche « Sources en ligne » (comptes sans restriction).
+  final bool showOnline;
 
   /// Entrées du menu, dans l'ordre (sans la recherche).
   static final sections = [
@@ -34,8 +38,11 @@ class LibrarySidebar extends StatefulWidget {
   /// Largeur réduite (icônes seules) et dépliée.
   static double collapsedWidth(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(32) + 72;
+
+  /// Dépliée : assez large pour « Sources en ligne », à la taille de
+  /// texte du thème.
   static double expandedWidth(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(280);
+      MediaQuery.textScalerOf(context).scale(310 * AppText.typography.scale);
 
   /// Durée et courbe de l'ouverture (aussi pour la liste qui glisse).
   static const openDuration = Duration(milliseconds: 280);
@@ -90,8 +97,10 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
 
     final children = <Widget>[];
     for (final section in LibrarySidebar.sections) {
-      if (section == LibrarySection.movies) {
-        children.add(const Padding(
+      if (section == LibrarySection.online && !widget.showOnline) continue;
+      if (section == LibrarySection.movies ||
+          section == LibrarySection.online) {
+        children.add(Padding(
           padding: EdgeInsets.symmetric(
               vertical: AppSpacing.xs, horizontal: AppSpacing.sm),
           child: Divider(color: AppColors.surfaceHigh, thickness: 2),

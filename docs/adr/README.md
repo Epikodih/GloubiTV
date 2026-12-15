@@ -6,6 +6,7 @@ Chaque décision structurante est consignée dans un fichier `NNNN-titre.md` : c
 |---|---|---|
 | [0001](0001-moteur-de-lecture.md) | Moteur de lecture de l'app TV : media_kit (libmpv) | accepté |
 | [0002](0002-lecture-pilotee-par-le-coeur.md) | Lecture pilotée par le cœur (`player.command`), sans route de flux | accepté |
+| [0003](0003-moteur-extensions-wasmi.md) | Moteur des extensions : WebAssembly interprété par wasmi | accepté |
 
 ## Modèle
 

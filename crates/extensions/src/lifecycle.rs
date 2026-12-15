@@ -59,12 +59,13 @@ impl<'a, R: ExtensionRepo + ?Sized> ExtensionManager<'a, R> {
                 temp: None,
             });
         }
+        // `.mcx` : un `.zip` renommé (paquet d'extension).
         let is_zip = path
             .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("mcx"));
         if !path.is_file() || !is_zip {
             return Err(ExtensionError::InvalidPackage(format!(
-                "{} : dossier ou fichier .zip attendu",
+                "{} : dossier, .zip ou .mcx attendu",
                 path.display()
             )));
         }
@@ -105,7 +106,7 @@ impl<'a, R: ExtensionRepo + ?Sized> ExtensionManager<'a, R> {
             status: ExtensionStatus::Ok,
             last_error: None,
             permissions: grants,
-            settings: pkg.manifest.settings.clone(),
+            settings: pkg.manifest.default_settings(),
         };
         // Base d'abord ; si elle échoue, les fichiers copiés sont retirés.
         self.repo.save_extension(&ext)?;
@@ -143,7 +144,7 @@ impl<'a, R: ExtensionRepo + ?Sized> ExtensionManager<'a, R> {
         let staged = self.copy_in(&pkg)?;
         // Réglages : défauts de la nouvelle version, valeurs de l'utilisateur
         // gardées pour les clés qui existent toujours.
-        let mut settings = pkg.manifest.settings.clone();
+        let mut settings = pkg.manifest.default_settings();
         for (k, v) in current.settings {
             if settings.contains_key(&k) {
                 settings.insert(k, v);
@@ -216,16 +217,26 @@ impl<'a, R: ExtensionRepo + ?Sized> ExtensionManager<'a, R> {
             .repo
             .get_extension(id)?
             .ok_or_else(|| ExtensionError::NotFound(id.into()))?;
-        let declared = load_manifest(Path::new(&ext.install_path))
-            .map(|m| m.settings)
-            .unwrap_or_else(|_| ext.settings.clone());
+        let manifest = load_manifest(Path::new(&ext.install_path)).ok();
+        let declared = manifest
+            .as_ref()
+            .map(|m| m.default_settings())
+            .unwrap_or_else(|| ext.settings.clone());
         for (k, v) in changes {
             let Some(default) = declared.get(k) else {
                 return Err(ExtensionError::InvalidSetting(format!(
                     "« {k} » n'existe pas"
                 )));
             };
-            if std::mem::discriminant(default) != std::mem::discriminant(v) && !default.is_null() {
+            if let Some(spec) = manifest.as_ref().and_then(|m| m.setting(k)) {
+                if !spec.accepts(v) {
+                    return Err(ExtensionError::InvalidSetting(format!(
+                        "« {k} » : valeur refusée"
+                    )));
+                }
+            } else if std::mem::discriminant(default) != std::mem::discriminant(v)
+                && !default.is_null()
+            {
                 return Err(ExtensionError::InvalidSetting(format!(
                     "« {k} » : mauvais type"
                 )));

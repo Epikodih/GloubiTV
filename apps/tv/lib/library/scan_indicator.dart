@@ -99,10 +99,10 @@ class _ScanIndicatorState extends State<ScanIndicator>
       card = _Card(
         key: const ValueKey('scan-running'),
         icon: reduce
-            ? const Icon(Icons.sync_rounded, color: AppColors.text)
+            ? Icon(Icons.sync_rounded, color: AppColors.text)
             : RotationTransition(
                 turns: _spin,
-                child: const Icon(Icons.sync_rounded, color: AppColors.text)),
+                child: Icon(Icons.sync_rounded, color: AppColors.text)),
         title: l10n.scanRunning,
         text: text,
         progress: progress,

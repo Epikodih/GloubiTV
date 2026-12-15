@@ -361,7 +361,7 @@ class _Transport extends StatelessWidget {
         button('player-back10', Icons.replay_10_rounded, l10n.seekBack(10),
             () => playback.seekBy(-10)),
         Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: AppBrand.gradient,
             shape: BoxShape.circle,
             boxShadow: [BoxShadow(color: AppBrand.glow, blurRadius: 16)],

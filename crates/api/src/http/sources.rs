@@ -500,10 +500,12 @@ fn run_scan(
     }
     lock(&state.scan).current_source = None;
     // Enrichissement : hors connexion, on s'arrête sans erreur.
-    if !state.providers.is_empty() && !control.cancelled() {
+    // Fournisseurs du cœur et des extensions actives.
+    let providers = state.all_providers();
+    if !providers.is_empty() && !control.cancelled() {
         control.set_phase(ScanPhase::Enriching);
         let images: &dyn ImageCache = state.images.as_ref();
-        match Enricher::new(&store, &state.providers, images)
+        match Enricher::new(&store, &providers, images)
             .with_cancel(&control.list.cancel)
             .enrich_unmatched(500)
         {

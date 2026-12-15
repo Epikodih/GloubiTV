@@ -1,0 +1,24 @@
+# OMDb : notes, récompenses, classification et box-office des films.
+id = "tv.gloubi.omdb"
+name = "OMDb"
+version = "1.0.0"
+author = "Équipe GloubiTV"
+description = "Notes IMDb, Rotten Tomatoes et Metacritic, récompenses, classification et box-office des films. Second fournisseur pour la correction manuelle."
+type = "metadata"
+api_version = 1
+media_kinds = ["movie"]
+# Réseau limité à l'API OMDb et à l'hébergeur de ses affiches.
+permissions = ["network", "storage"]
+domains = ["omdbapi.com", "media-amazon.com"]
+
+[[setting]]
+key = "api_key"
+label = "Clé d'API OMDb (gratuite sur omdbapi.com)"
+type = "secret"
+default = ""
+
+[[setting]]
+key = "show_box_office"
+label = "Afficher le box-office"
+type = "bool"
+default = true

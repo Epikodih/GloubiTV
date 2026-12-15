@@ -15,7 +15,7 @@ class ProfileAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: AppBrand.gradient,
         shape: BoxShape.circle,
       ),

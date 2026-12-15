@@ -323,7 +323,7 @@ class _PlayActions extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Row(children: [
-                const Icon(Icons.warning_amber_rounded, color: AppColors.error),
+                Icon(Icons.warning_amber_rounded, color: AppColors.error),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(child: Text(l10n.fileMissing, style: RemoteText.body)),
               ]),

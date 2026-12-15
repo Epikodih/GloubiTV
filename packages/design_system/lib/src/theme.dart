@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 
 abstract final class AppTheme {
-  /// Thème sombre (usage TV : écran sombre, texte large).
+  /// Thème sombre (usage TV : écran sombre, texte large), aux couleurs et
+  /// à la police du thème actif.
   static ThemeData dark() {
-    const scheme = ColorScheme.dark(
+    final scheme = ColorScheme.dark(
       primary: AppColors.primary,
       onPrimary: AppColors.onPrimary,
       secondary: AppColors.primary,
@@ -18,9 +19,10 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: scheme,
+      fontFamily: AppText.fontFamily,
       scaffoldBackgroundColor: AppColors.background,
       focusColor: AppColors.focus,
-      textTheme: const TextTheme(
+      textTheme: TextTheme(
         displayLarge: AppText.display,
         headlineMedium: AppText.headline,
         titleLarge: AppText.title,

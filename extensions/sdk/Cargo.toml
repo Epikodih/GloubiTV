@@ -1,0 +1,10 @@
+[package]
+name = "epikodi-sdk"
+description = "SDK des extensions du media center : ABI, appels à l'hôte, faux hôte pour les tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

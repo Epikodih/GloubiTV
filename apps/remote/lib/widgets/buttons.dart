@@ -34,7 +34,7 @@ class BrandButton extends StatelessWidget {
             gradient: AppBrand.gradient,
             borderRadius: BorderRadius.circular(999),
             boxShadow: enabled
-                ? const [
+                ? [
                     BoxShadow(
                         color: AppBrand.glow,
                         blurRadius: 24,
@@ -83,7 +83,7 @@ class GhostButton extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: AppColors.surface,
-        shape: const StadiumBorder(
+        shape: StadiumBorder(
             side: BorderSide(color: AppColors.surfaceHigh, width: 2)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

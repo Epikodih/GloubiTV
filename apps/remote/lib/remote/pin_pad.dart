@@ -77,7 +77,7 @@ class _PinPadState extends State<PinPad> {
             width: key,
             height: key,
             padding: const EdgeInsets.all(2),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: AppBrand.gradient,
               shape: BoxShape.circle,
             ),
@@ -154,7 +154,7 @@ class _PinPadState extends State<PinPad> {
             digit('0'),
             button(
               l10n.pinPadErase,
-              const Icon(Icons.backspace_outlined, color: AppColors.text),
+              Icon(Icons.backspace_outlined, color: AppColors.text),
               _erase,
               id: 'pin-erase',
             ),

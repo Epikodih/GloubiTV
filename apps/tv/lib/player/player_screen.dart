@@ -377,7 +377,7 @@ class _StatusLayer extends StatelessWidget {
           children: [
             // Animations désactivées : pas de roue qui tourne, le texte suffit.
             if (state.buffering && state.error == null && !reduce) ...[
-              const CircularProgressIndicator(color: AppColors.text),
+              CircularProgressIndicator(color: AppColors.text),
               const SizedBox(height: AppSpacing.sm),
             ],
             Semantics(
@@ -612,7 +612,7 @@ class _NoticeBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
+          Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
           const SizedBox(width: AppSpacing.sm),
           Flexible(child: Text(text, style: AppText.label)),
         ]),

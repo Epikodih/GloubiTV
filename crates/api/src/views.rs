@@ -1,6 +1,7 @@
 //! Conversions entités du domaine → messages du protocole.
 
 use epikodi_domain::device::Device;
+use epikodi_domain::extension::SettingKind;
 use epikodi_domain::extension::{Extension, Permission};
 use epikodi_domain::media::Media;
 use epikodi_domain::playback::{resume_position, WatchProgress};
@@ -169,6 +170,20 @@ pub fn permission_views(
 
 pub fn extension_view(e: &Extension) -> ExtensionView {
     let requested: Vec<Permission> = e.permissions.0.keys().copied().collect();
+    // Le manifeste installé donne le formulaire des réglages et les domaines.
+    let manifest =
+        epikodi_extensions::manifest::load_manifest(std::path::Path::new(&e.install_path)).ok();
+    let schema = manifest
+        .as_ref()
+        .map(|m| m.setting_specs.clone())
+        .unwrap_or_default();
+    let mut settings = e.settings.clone();
+    for spec in schema.iter().filter(|s| s.kind == SettingKind::Secret) {
+        if let Some(v) = settings.get_mut(&spec.key) {
+            let filled = v.as_str().is_some_and(|s| !s.is_empty());
+            *v = serde_json::Value::from(if filled { SECRET_MASK } else { "" });
+        }
+    }
     ExtensionView {
         id: e.id.clone(),
         name: e.name.clone(),
@@ -178,6 +193,24 @@ pub fn extension_view(e: &Extension) -> ExtensionView {
         status: e.status,
         last_error: e.last_error.clone(),
         permissions: permission_views(&requested, |p| e.permissions.allows(p)),
-        settings: e.settings.clone(),
+        settings,
+        author: manifest
+            .as_ref()
+            .map(|m| m.author.clone())
+            .unwrap_or_default(),
+        description: manifest
+            .as_ref()
+            .map(|m| m.description.clone())
+            .unwrap_or_default(),
+        domains: manifest
+            .as_ref()
+            .map(|m| m.domains.clone())
+            .unwrap_or_default(),
+        settings_schema: schema,
+        update_available: None,
     }
 }
+
+/// Valeur affichée à la place d'un secret rempli. Renvoyée telle quelle
+/// par la TV, elle veut dire « inchangé ».
+pub const SECRET_MASK: &str = "••••••••";

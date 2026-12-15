@@ -1,0 +1,24 @@
+# Internet Archive : films du domaine public, lus en streaming.
+id = "tv.gloubi.archive"
+name = "Internet Archive"
+version = "1.0.0"
+author = "Équipe GloubiTV"
+description = "Films, dessins animés et archives du domaine public depuis archive.org, lus en streaming."
+type = "source"
+api_version = 1
+# Réseau limité à archive.org (et ses serveurs de fichiers *.archive.org).
+permissions = ["network", "storage"]
+domains = ["archive.org"]
+
+[[setting]]
+key = "quality"
+label = "Qualité préférée"
+type = "choice"
+options = ["auto", "basse", "haute"]
+default = "auto"
+
+[[setting]]
+key = "only_known_license"
+label = "Masquer les films sans licence connue"
+type = "bool"
+default = false

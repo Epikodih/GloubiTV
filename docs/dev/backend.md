@@ -150,6 +150,6 @@ plus de PIN adulte : choisissez le nouveau code tout de suite.
 
 ## Limites connues
 
-- Extensions : le format, les permissions, l'installation / mise à jour / désinstallation à chaud et le superviseur (plantage, blocage) sont faits. Le moteur d'exécution WASM (wasmtime) qui implémente `ExtensionRuntime` reste à brancher.
+- Extensions : moteur WebAssembly (wasmi, [ADR 0003](../adr/0003-moteur-extensions-wasmi.md)), permissions, installation à chaud et superviseur sont faits ([doc](../technique/extensions-et-themes.md)). Les secrets des extensions sont masqués dans l'API mais stockés en clair dans la base locale ; les domaines sont vérifiés sur le nom, pas sur l'adresse résolue (DNS rebinding) ; les paquets ne sont pas signés.
 - Sources réseau : SMB passe par le système (chemin UNC sous Windows, partage monté par GVFS ou `SMB_MOUNT_ROOT` sous Linux). DLNA, NFS et WebDAV renvoient « pas encore pris en charge ».
 - Podcasts (flux RSS) : le modèle de données est prêt, l'abonnement n'est pas encore implémenté.

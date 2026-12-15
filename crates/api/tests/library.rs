@@ -258,7 +258,7 @@ fn write_extension(dir: &std::path::Path, version: &str) {
         dir.join("manifest.toml"),
         format!(
             "id = \"weather.widget\"\nname = \"Météo\"\nversion = \"{version}\"\nauthor = \"Équipe\"\n\
-             type = \"widget\"\npermissions = [\"network\", \"ui.home\"]\n\n[settings]\ncity = \"Paris\"\n"
+             type = \"widget\"\npermissions = [\"network\", \"ui.home\"]\ndomains = [\"open-meteo.com\"]\n\n[settings]\ncity = \"Paris\"\n"
         ),
     )
     .unwrap();

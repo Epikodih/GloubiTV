@@ -77,7 +77,7 @@ class TrackPanel extends StatelessWidget {
                 final style = subtitleStyle.value;
                 void setStyle(SubtitleStyle s) => subtitleStyle.value = s;
                 const gap = SizedBox(width: AppSpacing.lg);
-                const divider = SizedBox(
+                final divider = SizedBox(
                   width: 2,
                   height: 220,
                   child: ColoredBox(color: AppColors.surfaceHigh),

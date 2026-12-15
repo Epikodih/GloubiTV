@@ -72,7 +72,7 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
       child: Material(
         key: _anchorKey,
         color: AppColors.surface,
-        shape: const StadiumBorder(
+        shape: StadiumBorder(
             side: BorderSide(color: AppColors.surfaceHigh, width: 2)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -86,7 +86,7 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
               children: [
                 ProfileAvatar(name: widget.name, size: 42),
                 const SizedBox(width: 4),
-                const Icon(Icons.keyboard_arrow_down_rounded,
+                Icon(Icons.keyboard_arrow_down_rounded,
                     size: 28, color: AppColors.textMuted),
               ],
             ),
@@ -155,7 +155,7 @@ class _MenuPanel extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  const Divider(
+                  Divider(
                       height: 2, thickness: 2, color: AppColors.surfaceHigh),
                   const SizedBox(height: AppSpacing.xs),
                   if (name != null)

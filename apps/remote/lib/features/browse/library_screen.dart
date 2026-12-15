@@ -145,22 +145,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
               // Champ sobre : fin contour, rien qui brille.
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.surfaceHigh),
+                borderSide: BorderSide(color: AppColors.surfaceHigh),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.surfaceHigh),
+                borderSide: BorderSide(color: AppColors.surfaceHigh),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.textMuted),
+                borderSide: BorderSide(color: AppColors.textMuted),
               ),
               hintText: l10n.searchHint,
               hintStyle: RemoteText.muted,
               labelText: l10n.searchLabel,
               floatingLabelBehavior: FloatingLabelBehavior.never,
               prefixIcon:
-                  const Icon(Icons.search_rounded, color: AppColors.textMuted),
+                  Icon(Icons.search_rounded, color: AppColors.textMuted),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(

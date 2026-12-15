@@ -24,7 +24,7 @@ Future<void> showTextInputSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
           borderRadius:
               BorderRadius.vertical(top: Radius.circular(AppRadius.lg))),
       builder: (_) => _TextInputSheet(
@@ -109,7 +109,7 @@ class _TextInputSheetState extends State<_TextInputSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.keyboard_rounded, color: AppColors.primary),
+                Icon(Icons.keyboard_rounded, color: AppColors.primary),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(title,
@@ -118,7 +118,7 @@ class _TextInputSheetState extends State<_TextInputSheet> {
                 IconButton(
                   tooltip: l10n.keyboardClose,
                   onPressed: _close,
-                  icon: const Icon(Icons.close_rounded, color: AppColors.text),
+                  icon: Icon(Icons.close_rounded, color: AppColors.text),
                 ),
               ],
             ),

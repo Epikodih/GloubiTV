@@ -284,6 +284,12 @@ class PlaybackHost extends StatefulWidget {
   static void stopOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_PlaybackScope>()?.stop();
 
+  /// Tous les événements du cœur (`{"type", "data"}`) reçus par le canal
+  /// du lecteur : notifications et widgets des extensions, préférences…
+  /// Absent hors d'un [PlaybackHost].
+  static Stream<Map<String, dynamic>>? eventsOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PlaybackScope>()?.events;
+
   @override
   State<PlaybackHost> createState() => _PlaybackHostState();
 }
@@ -291,10 +297,14 @@ class PlaybackHost extends StatefulWidget {
 /// Donne accès à [PlaybackHost.closedOf] sous l'hôte.
 class _PlaybackScope extends InheritedWidget {
   const _PlaybackScope(
-      {required this.closed, required this.stop, required super.child});
+      {required this.closed,
+      required this.stop,
+      required this.events,
+      required super.child});
 
   final Listenable closed;
   final VoidCallback stop;
+  final Stream<Map<String, dynamic>> events;
 
   @override
   bool updateShouldNotify(_PlaybackScope old) => closed != old.closed;
@@ -624,6 +634,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
   Widget build(BuildContext context) => _PlaybackScope(
         closed: _closed,
         stop: _close,
+        events: _link.events,
         child: Stack(
           children: [
             // Musique réduite : barre flottante au-dessus des écrans, qui
@@ -754,13 +765,13 @@ class VolumeOsd extends StatelessWidget {
                     width: _width,
                     height: _height * fill,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
                         colors: [AppColors.primary, AppBrand.violet],
                       ),
                       borderRadius: BorderRadius.circular(999),
-                      boxShadow: const [
+                      boxShadow: [
                         BoxShadow(color: AppBrand.glow, blurRadius: 12),
                       ],
                     ),

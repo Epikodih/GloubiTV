@@ -245,7 +245,7 @@ class _Keypad extends StatelessWidget {
           _Key(
             semantic: l10n.deleteDigit,
             onTap: onDelete,
-            child: const Icon(Icons.backspace_outlined, color: AppColors.text),
+            child: Icon(Icons.backspace_outlined, color: AppColors.text),
           ),
         ]),
       ],

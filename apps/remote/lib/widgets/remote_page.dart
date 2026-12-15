@@ -117,7 +117,7 @@ class _Header extends StatelessWidget {
               child: IconButton(
                 onPressed: onBack,
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: const Icon(Icons.arrow_back_rounded,
+                icon: Icon(Icons.arrow_back_rounded,
                     color: AppColors.text, size: 28),
               ),
             ),
