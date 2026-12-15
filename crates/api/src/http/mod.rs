@@ -9,6 +9,7 @@ pub mod media;
 pub mod player;
 pub mod profiles;
 pub mod queue;
+pub mod remote_web;
 pub mod session;
 pub mod sources;
 pub mod themes;
@@ -23,6 +24,11 @@ use crate::ws;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        // télécommande web (même adresse que l'API)
+        .route("/", get(remote_web::redirect))
+        .route("/remote", get(remote_web::redirect))
+        .route("/remote/", get(remote_web::index))
+        .route("/remote/*path", get(remote_web::file))
         // santé, TV, appairage
         .route("/api/health", get(health::health))
         .route("/api/tv/connect", post(tv::connect))
@@ -137,7 +143,9 @@ pub fn routes() -> Router<AppState> {
         .route("/api/sources/:id/scan", post(sources::scan_one))
         .route(
             "/api/library/scan",
-            get(sources::scan_status).post(sources::scan_all),
+            get(sources::scan_status)
+                .post(sources::scan_all)
+                .delete(sources::cancel_scan),
         )
         // extensions
         .route(

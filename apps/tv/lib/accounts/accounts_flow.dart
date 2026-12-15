@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../player/server_player.dart';
 import '../library/library_screen.dart';
 import '../remote/remote_keys.dart';
 import 'accounts_screen.dart';
@@ -93,6 +94,9 @@ class _AccountsFlowState extends State<AccountsFlow> {
     // Revenu à « Qui regarde ? », par n'importe quel chemin (« Changer de
     // profil », touche Retour…) : plus de profil actif. Sinon un invité ou
     // un enfant resterait actif et la création d'un compte serait refusée.
+    // La lecture (musique réduite dans la barre comprise) appartenait à ce
+    // profil : elle s'arrête.
+    if (mounted) PlaybackHost.stopOf(context);
     if (mounted) await widget.api.clearProfile();
   }
 

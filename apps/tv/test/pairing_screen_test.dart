@@ -55,8 +55,8 @@ void main() {
       expect(find.byType(PairingPanel), findsOneWidget);
       expect(codeShown('482916'), findsOneWidget);
       expect(
-          qrWith('mediacenter://pair?host=192.168.1.42&port=7878'
-              '&sid=a3f9c2e1&code=482916'),
+          // Adresse de la télécommande web : l'appareil photo l'ouvre.
+          qrWith('http://192.168.1.42:7878/remote/?sid=a3f9c2e1&code=482916'),
           findsOneWidget);
       expect(find.text(fr.expiresIn('05:00')), findsOneWidget);
       expect(find.text(fr.pairingTitle), findsOneWidget);
@@ -437,6 +437,26 @@ void main() {
     expect(backend.calls('POST', '/api/tv/connect'), hasLength(2),
         reason: 'nouveau connect, nouveau code');
     expect(remoteBackToPairing, isNull);
+    await unmount(tester);
+  });
+
+  testWidgets(
+      'fenêtre minuscule (lancement Windows, avant la vraie taille) : '
+      'pas de débordement', (tester) async {
+    await pumpTv(
+      tester,
+      PairingScreen(
+          createClient: () => fixtureClient(backend),
+          createEvents: events.create),
+      size: const Size(520, 300),
+    );
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(codeShown('482916'), findsOneWidget);
+    // encore plus étroit : la colonne du logo faisait ~104 px
+    await tester.binding.setSurfaceSize(const Size(384, 300));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
     await unmount(tester);
   });
 

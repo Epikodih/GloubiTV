@@ -1,0 +1,195 @@
+name: packages
+
+# Paquets prêts à lancer, téléchargeables dans l'onglet Actions (artefacts) :
+# - TV pour Windows, macOS et Linux, avec le cœur et la télécommande web ;
+# - télécommande Android (APK) ;
+# - télécommande web seule (déjà incluse dans les paquets TV).
+#
+# Tourne à chaque push (branches de travail, dev, main), à la main, et pour
+# chaque tag `v*` via release.yml qui publie ces mêmes paquets.
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+  workflow_call:
+
+# Version de Flutter fixée : la même en local et en CI.
+env:
+  FLUTTER_VERSION: "3.44.6"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  # Télécommande web, servie par le cœur sur /remote/.
+  remote-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build web de la télécommande
+        working-directory: apps/remote
+        run: |
+          flutter pub get
+          # Sans CDN : la page marche sur un réseau local sans Internet.
+          flutter build web --release --base-href /remote/ --no-web-resources-cdn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-web
+          path: apps/remote/build/web
+          retention-days: 14
+
+  linux:
+    needs: remote-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Dépendances système
+        run: |
+          # man-db reconstruit l'index des pages de manuel à chaque install
+          # (plusieurs minutes sur les runners GitHub) : inutile en CI.
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Retries=3
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            -o Acquire::Retries=3 \
+            clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libssl-dev
+      - name: Build du cœur
+        run: cargo build --release -p epikodi-core
+      - name: Build de l'app TV
+        working-directory: apps/tv
+        run: |
+          flutter pub get
+          flutter build linux --release
+      - uses: actions/download-artifact@v4
+        with:
+          name: remote-web
+          path: dist/epikodi-tv-linux/remote-web
+      - name: Paquet
+        run: |
+          cp -r apps/tv/build/linux/x64/release/bundle/* dist/epikodi-tv-linux/
+          cp target/release/epikodi-core dist/epikodi-tv-linux/
+          tar -czf epikodi-tv-linux-x64.tar.gz -C dist epikodi-tv-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-linux
+          path: epikodi-tv-linux-x64.tar.gz
+          retention-days: 14
+
+  windows:
+    needs: remote-web
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build du cœur
+        run: cargo build --release -p epikodi-core
+      - name: Build de l'app TV
+        working-directory: apps/tv
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - uses: actions/download-artifact@v4
+        with:
+          name: remote-web
+          path: dist/epikodi-tv-windows/remote-web
+      - name: Paquet
+        run: |
+          $out = "dist/epikodi-tv-windows"
+          Copy-Item -Recurse apps/tv/build/windows/x64/runner/Release/* $out
+          Copy-Item target/release/epikodi-core.exe $out
+          Compress-Archive -Path $out -DestinationPath epikodi-tv-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-windows
+          path: epikodi-tv-windows-x64.zip
+          retention-days: 14
+
+  macos:
+    needs: remote-web
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin, x86_64-apple-darwin" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build du cœur (universel arm64 + x86_64)
+        run: |
+          cargo build --release -p epikodi-core --target aarch64-apple-darwin
+          cargo build --release -p epikodi-core --target x86_64-apple-darwin
+          lipo -create -output epikodi-core \
+            target/aarch64-apple-darwin/release/epikodi-core \
+            target/x86_64-apple-darwin/release/epikodi-core
+      - name: Build de l'app TV
+        working-directory: apps/tv
+        run: |
+          flutter pub get
+          flutter build macos --release
+      - uses: actions/download-artifact@v4
+        with:
+          name: remote-web
+          path: remote-web
+      - name: Paquet
+        run: |
+          APP=$(ls -d apps/tv/build/macos/Build/Products/Release/*.app | head -n 1)
+          # Le cœur cherche remote-web à côté de son exécutable.
+          cp epikodi-core "$APP/Contents/MacOS/"
+          cp -R remote-web "$APP/Contents/MacOS/remote-web"
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" epikodi-tv-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-macos
+          path: epikodi-tv-macos.zip
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build de la télécommande
+        working-directory: apps/remote
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - name: Paquet
+        run: cp apps/remote/build/app/outputs/flutter-apk/app-release.apk epikodi-remote.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-android
+          path: epikodi-remote.apk
+          retention-days: 14

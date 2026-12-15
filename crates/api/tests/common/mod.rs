@@ -73,6 +73,7 @@ impl TestApp {
         config.failure_delay = Duration::ZERO;
         config.lan_host = Some("192.168.1.42".into());
         config.extensions_catalog = Some(dir.path().join("catalog"));
+        config.remote_web_dir = Some(dir.path().join("remote-web"));
         // Les vrais thèmes du dépôt (themes/default, themes/alternative).
         config.themes_dir =
             Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes"));

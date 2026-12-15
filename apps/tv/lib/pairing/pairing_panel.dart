@@ -41,6 +41,10 @@ class PairingPanel extends StatelessWidget {
   // Cadre du QR : bordure dégradée (4 × 2) + zone de silence (AppSpacing.md × 2).
   static const _qrFrame = 4.0 * 2 + AppSpacing.md * 2;
 
+  /// Largeur sous laquelle le panneau n'est plus mis en page, mais réduit
+  /// d'un bloc (celle de la fenêtre minimale, 960, moins les marges).
+  static const _minLayoutWidth = 960.0 - AppSpacing.lg * 2;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -58,10 +62,15 @@ class PairingPanel extends StatelessWidget {
         vertical: AppSpacing.md,
       ),
       child: LayoutBuilder(builder: (context, c) {
+        // Plus étroit que [_minLayoutWidth] (fenêtre pas encore à sa taille
+        // au lancement sous Windows, fenêtre réduite à la main) : on met en
+        // page à cette largeur, et le FittedBox réduit le tout d'un bloc.
+        final width =
+            c.maxWidth < _minLayoutWidth ? _minLayoutWidth : c.maxWidth;
         final byHeight = c.maxHeight - extras;
         // Le QR prend au plus ~45 % de la largeur : la colonne de gauche garde
         // assez de place pour le titre et le bouton, même fenêtre étroite.
-        final byWidth = (c.maxWidth - AppSpacing.xl) * 0.45 - _qrFrame;
+        final byWidth = (width - AppSpacing.xl) * 0.45 - _qrFrame;
         final qrSize = (byHeight < byWidth ? byHeight : byWidth)
             .clamp(160.0, 640.0 * settings.qrScale)
             .toDouble();
@@ -72,7 +81,7 @@ class PairingPanel extends StatelessWidget {
         return FittedBox(
           fit: BoxFit.scaleDown,
           child: SizedBox(
-            width: c.maxWidth,
+            width: width,
             child: Row(
               crossAxisAlignment:
                   CrossAxisAlignment.center, // centré en hauteur

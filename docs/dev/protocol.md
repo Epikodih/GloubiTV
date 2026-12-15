@@ -52,7 +52,7 @@ média masqué répond `404 media_not_found` (on ne révèle pas qu'il existe).
 Règles du code : aléatoire sûr, usage unique, 5 minutes, 5 essais. Erreurs :
 `403 pairing_code_invalid` (`details.attempts_left`), `410 pairing_code_expired`,
 `429 pairing_too_many_attempts` (`details.retry_after_s`, code renouvelé). Le QR
-contient `mediacenter://pair?host=<ip>&port=7878&sid=<session>&code=<code>` (le même code qu'affiché en clair).
+contient `http://<ip>:7878/remote/?sid=<session>&code=<code>` (le même code qu'affiché en clair) : l'adresse de la télécommande web servie par le cœur (`GET /remote/`), que l'appareil photo du téléphone ouvre déjà appairée. L'app Android lit le même QR (et accepte encore l'ancien `mediacenter://pair?host=…`).
 Un appairage avec le même `install_id` révoque l'ancien jeton.
 
 ## Comptes et session
@@ -81,7 +81,7 @@ PIN : 5 essais puis verrouillage 60 s (`429 pin_locked`, `details.retry_after_s`
 | Route | Accès | Notes |
 |---|---|---|
 | `GET /api/home` | profil | reprise, derniers ajouts, favoris, rubriques (compteurs), widgets d'extensions |
-| `GET /api/media` | profil | `kind`, `parent_id`, `limit` (50, max 500), `offset`, `q` (recherche sans accents), `genre`, `year`, `sort` (`title`, `year`, `added`). Erreurs : `422 invalid_query`, `404 media_not_found` |
+| `GET /api/media` | profil | `kind`, `parent_id`, `limit` (50, max 500), `offset`, `q` (recherche sans accents), `genre`, `year`, `sort` (`title`, `year`, `added`), `top_level=true` (niveau du haut seulement, même avec `kind` : artistes, et albums ou morceaux sans artiste). Erreurs : `422 invalid_query`, `404 media_not_found` |
 | `GET /api/media/genres`, `/years` | profil | `{"genres": [{"value", "count"}]}` |
 | `GET /api/media/recent`, `/continue` | profil | `?limit=` |
 | `GET /api/media/{id}` | profil | `media/get_response.json` : fiche, fil d'Ariane, progression, vu, favori ; `playback_uri` seulement pour l'app TV |
@@ -107,21 +107,60 @@ PIN : 5 essais puis verrouillage 60 s (`429 pin_locked`, `details.retry_after_s`
 | `DELETE /api/sources/{id}` | adulte | supprime la source et ses médias |
 | `GET /api/sources/discover` | adulte | partages SMB annoncés en mDNS |
 | `POST /api/sources/{id}/scan?dir=` | adulte | `202` ; `dir` = scan ciblé d'un dossier |
-| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` ; réponse `{"scanning": [...]}` |
+| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` : exactement ces dossiers (sans corps : tous) ; réponse `{"scanning": [...]}` |
 | `POST /api/library/scan` | adulte | `202`, toutes les sources ; `409 scan_in_progress` |
-| `GET /api/library/scan` | profil | bilan du dernier scan (ajoutés, modifiés, déplacés, disparus, enrichis, erreurs, durée) |
+| `GET /api/library/scan` | profil | `library/scan_status.json` : scan en cours (`phase`, `current_source`, `found`, `processed`/`total`) ou bilan du dernier (ajoutés, modifiés, déplacés, disparus, ignorés, purgés, enrichis, erreurs, durée) |
+| `DELETE /api/library/scan` | adulte | `204` : arrête le scan en cours entre deux fichiers (`cancelled: true` dans le bilan) |
 
-Le scan est incrémental : un fichier inchangé n'est pas réécrit, un fichier
-disparu reste en base (`status: missing`), un fichier déplacé garde son
-identifiant (favoris et progression conservés). Une source injoignable passe
-`offline` sans rien marquer disparu.
+Un scan de toutes les sources est lancé au démarrage du serveur
+(`[library] scan_on_start = false` pour s'en passer).
+
+### Règles du scan
+
+Le scan est toujours incrémental :
+
+- **Inchangé** (même taille, même date) : rien n'est réécrit.
+- **Modifié** : infos de fichier et tags relus, fichier reconnu à nouveau.
+- **Disparu** : gardé en base (`status: missing`), plus listé, puis supprimé
+  après 30 jours d'absence (au scan complet suivant). Une série, saison,
+  artiste ou album dont plus rien n'est disponible est caché aussi ; un
+  conteneur sans aucun enfant est supprimé.
+- **Déplacé ou renommé** : retrouvé par son empreinte (taille + début du
+  fichier), il garde son identifiant (favoris et progression conservés) et
+  change de série, de saison ou d'album si son nouveau chemin le dit — sauf
+  s'il a été corrigé à la main.
+- **Sous-dossier illisible** : signalé dans `errors`, son contenu n'est pas
+  marqué disparu. **Source injoignable** : elle passe `offline` sans rien
+  marquer disparu. Un partage lent n'est coupé qu'après 2 minutes sans
+  aucun nouveau fichier ni dossier.
+
+### Reconnaissance des noms
+
+- **Épisodes** : `S01E06`, `S01 E06`, `S01.Ep06`, `S01 - E06`, `1x06`,
+  `Saison 1 Episode 6`, dossier `Saison 1/` + `Episode 6` ou `E06`,
+  `Episode 6` seul (saison 1), animés `[Groupe] Titre - 12`, dossier
+  `Specials` = saison 0. La série vient du nom du fichier, sinon du dossier.
+- **Films** : titre et année, nettoyés des mots techniques (`1080p`,
+  `x264`, `MULTI`...) ; si le fichier n'a pas d'année, celle du dossier
+  `Titre (2019)/`. Bonus, extraits et bandes-annonces sont ignorés.
+- **Musique** : les tags du fichier d'abord. Les morceaux d'un même dossier
+  (disques compris) qui portent le même album dans leurs tags forment un
+  seul album, rangé sous l'artiste de l'album (tag « Album Artist »), sinon
+  l'artiste commun à tous les morceaux (sans les « feat. »), sinon
+  « Artistes variés » (compilation). Sans tag d'album, un dossier
+  dont les morceaux sont numérotés (`01 - Titre`, `1. Titre`, `1-03 Titre`,
+  `Track 05`...) est un album : son nom est nettoyé (`[FLAC 24bit]`,
+  année...), `Artiste - Album` donne l'artiste, sinon le dossier au-dessus ;
+  `CD1/`, `Disc 2/` sont des disques du même album. Un morceau non numéroté
+  reste un morceau seul : rangé sous son artiste s'il est connu (tags ou
+  `Artiste - Titre`), sinon au premier niveau.
 
 ## Lecture et télécommande
 
 | Route | Accès | Notes |
 |---|---|---|
 | `GET /api/player` | jeton | `player/state.json` |
-| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles ; une série reprend au premier épisode non vu), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) |
+| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles, placées devant la file juste après le média en cours, sans la vider ni dupliquer ; une série reprend au premier épisode non vu), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) ; `shuffle` : `false` dans l'ordre (« Lire »), `true` mélangé depuis un élément tiré au sort (« Lecture aléatoire »), absent : mode gardé |
 | `POST /api/player/command` | jeton | `{"action": ...}` : `play`, `pause`, `toggle`, `stop`, `next`, `previous`, `seek` (`position_s`), `seek_relative` (`delta_s`), `volume` (`level`), `volume_up`, `volume_down`, `mute`, `unmute`, `audio_track` (`id`), `subtitle_track` (`id` ou `null`), `subtitle_delay` (`delay_ms`), `shuffle` (`enabled`), `repeat` (`mode`: `off`/`one`/`all`) |
 | `POST /api/player/state` | **local** | l'app TV publie l'état réel (`status`, `position_s`, `duration_s`, pistes) ; le cœur sauvegarde la reprise (toutes les 10 s, et à la pause / l'arrêt / la fin) et enchaîne le suivant à `ended` |
 | `POST /api/player/cast` | jeton | « Envoyer vers la télé » : `{"url": "https://...", "kind": "video"|"audio", "title"?}` |
@@ -157,11 +196,12 @@ Permissions : `network`, `library.read`, `library.write`, `playback.control`,
 | `player.command` | instruction pour l'app TV (`load`, `play`, `pause`, `seek`, `volume`...) |
 | `queue.changed` | file modifiée |
 | `input` | touche de la télécommande (pour l'app TV) |
-| `remote.text`, `remote.shortcut` | texte tapé et raccourci (profil, langue) de la télécommande (pour l'app TV) |
+| `remote.text`, `remote.shortcut` | texte tapé et raccourci (`profile`, `switch_profile`, `language`, `player_toggle` : réduire / agrandir le lecteur de musique) de la télécommande (pour l'app TV) |
 | `text_input` | champ texte qui a le focus sur la TV (pour la télécommande, qui ouvre son clavier) |
 | `device.revoked` | un téléphone a été désappairé ; son propre WebSocket reçoit `unauthorized` et se ferme aussitôt |
 | `profile.changed`, `preferences.changed` | profil actif ou préférences (thème à chaud) |
 | `pairing.completed` | un téléphone vient d'être appairé |
+| `library.scan_progress` | pendant un scan, chaque seconde (`events/library_scan_progress.json`) |
 | `library.updated`, `source.status` | fin de scan, source en ligne / hors ligne |
 | `extension.status` | extension installée, arrêtée après un plantage... |
 
@@ -182,7 +222,7 @@ Ceux de `fixtures/README.md`, plus :
 | `route_not_found` | 404 | route inconnue |
 | `poster_not_found`, `source_not_found`, `playlist_not_found`, `playlist_item_not_found`, `queue_item_not_found`, `extension_not_found`, `device_not_found` | 404 | |
 | `playlist_name_taken`, `source_exists`, `extension_already_installed`, `extension_not_newer` | 409 | |
-| `nothing_to_play`, `scan_in_progress` | 409 | |
+| `nothing_to_play`, `scan_in_progress`, `end_of_queue`, `start_of_queue` | 409 | `end_of_queue` : « suivant » à la main sur le dernier élément (la lecture continue) |
 | `extension_invalid` | 422 | manifeste ou paquet invalide |
 | `provider_unavailable` | 503 | fournisseur d'informations injoignable (hors ligne) |
 | `payload_too_large` | 413 | fichier envoyé trop gros |

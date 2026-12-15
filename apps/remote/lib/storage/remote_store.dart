@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,7 +26,8 @@ class SavedPairing {
   /// Nom du téléphone tel que le serveur l'a enregistré.
   final String deviceName;
 
-  bool isExpired(DateTime now) => expiresAt != null && !now.isBefore(expiresAt!);
+  bool isExpired(DateTime now) =>
+      expiresAt != null && !now.isBefore(expiresAt!);
 }
 
 /// Où l'app garde la TV appairée et l'identifiant d'installation.
@@ -57,6 +59,10 @@ String newInstallId([Random? random]) {
 
 /// Stockage du téléphone : adresse de la TV dans les préférences, token dans
 /// le stockage chiffré d'Android (Keystore).
+///
+/// Navigateur : le stockage chiffré demande une page https (WebCrypto), or
+/// la télécommande web est servie en http par le cœur. Le token va alors
+/// dans le stockage du site (localStorage), comme un cookie de session.
 class DeviceRemoteStore implements RemoteStore {
   DeviceRemoteStore({FlutterSecureStorage? secure})
       : _secure = secure ?? const FlutterSecureStorage();
@@ -76,7 +82,9 @@ class DeviceRemoteStore implements RemoteStore {
     final prefs = SharedPreferencesAsync();
     final host = await prefs.getString(_kHost);
     final port = await prefs.getInt(_kPort);
-    final token = await _secure.read(key: _kToken);
+    final token = kIsWeb
+        ? await prefs.getString(_kToken)
+        : await _secure.read(key: _kToken);
     if (host == null || port == null || token == null) return null;
     final expires = await prefs.getString(_kExpires);
     return SavedPairing(
@@ -91,7 +99,11 @@ class DeviceRemoteStore implements RemoteStore {
   @override
   Future<void> save(SavedPairing p) async {
     final prefs = SharedPreferencesAsync();
-    await _secure.write(key: _kToken, value: p.token);
+    if (kIsWeb) {
+      await prefs.setString(_kToken, p.token);
+    } else {
+      await _secure.write(key: _kToken, value: p.token);
+    }
     await prefs.setString(_kHost, p.host);
     await prefs.setInt(_kPort, p.port);
     await prefs.setString(_kDevice, p.deviceName);
@@ -105,7 +117,11 @@ class DeviceRemoteStore implements RemoteStore {
   @override
   Future<void> clear() async {
     final prefs = SharedPreferencesAsync();
-    await _secure.delete(key: _kToken);
+    if (kIsWeb) {
+      await prefs.remove(_kToken);
+    } else {
+      await _secure.delete(key: _kToken);
+    }
     for (final k in [_kHost, _kPort, _kExpires, _kDevice]) {
       await prefs.remove(k);
     }
@@ -122,7 +138,8 @@ class DeviceRemoteStore implements RemoteStore {
   }
 
   @override
-  Future<String?> serverAddress() => SharedPreferencesAsync().getString(_kServer);
+  Future<String?> serverAddress() =>
+      SharedPreferencesAsync().getString(_kServer);
 
   @override
   Future<void> setServerAddress(String? address) async {

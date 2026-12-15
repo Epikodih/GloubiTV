@@ -3,6 +3,8 @@ import 'package:epikodi_client/epikodi_client.dart';
 import 'package:epikodi_client/testing.dart';
 import 'package:epikodi_remote/app.dart';
 import 'package:epikodi_remote/deps.dart';
+import 'package:epikodi_remote/features/browse/library_screen.dart'
+    show MusicView, lastMusicView;
 import 'package:epikodi_remote/l10n/app_localizations.dart';
 import 'package:epikodi_remote/locale.dart';
 import 'package:epikodi_remote/remote/remote_events.dart';
@@ -45,6 +47,8 @@ class TestWorld {
     SavedPairing? saved,
     String? server,
     this.scanResult,
+    this.initialLink,
+    this.canScan = true,
     bool connected = true,
   })  : initialPairing = connected ? saved : null,
         store = MemoryRemoteStore(
@@ -57,6 +61,10 @@ class TestWorld {
 
   final backend = FixtureBackend();
   final MemoryRemoteStore store;
+
+  /// Télécommande web : adresse d'ouverture (lien du QR).
+  final String? initialLink;
+  final bool canScan;
 
   /// Ce que « lit » la caméra (`null` : l'utilisateur revient en arrière).
   String? scanResult;
@@ -88,6 +96,8 @@ class TestWorld {
           );
         },
         defaultServer: defaultServer,
+        initialLink: initialLink,
+        canScan: canScan,
         commands: (_) => commands,
         events: (_, onEvent) => events..onEvent = onEvent,
         scanQr: (_) async {
@@ -121,6 +131,8 @@ Future<void> pumpRemote(
   Locale locale = const Locale('fr'),
   Size size = const Size(412, 915),
 }) async {
+  // Rangement de la musique : celui par défaut à chaque test.
+  lastMusicView = MusicView.artists;
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;

@@ -74,6 +74,8 @@ const COVERED: &[&str] = &[
     "player/play_request.json",
     "player/state_request.json",
     "events/player_command_load.json",
+    "events/library_scan_progress.json",
+    "library/scan_status.json",
     "queue/list.json",
     "queue/add_request.json",
     "sources/list.json",
@@ -116,6 +118,8 @@ fn chaque_fixture_fait_l_aller_retour() {
     round_trip::<PlayRequest>("player/play_request.json");
     round_trip::<PlayerReport>("player/state_request.json");
     round_trip::<Event>("events/player_command_load.json");
+    round_trip::<Event>("events/library_scan_progress.json");
+    round_trip::<ScanStatus>("library/scan_status.json");
     round_trip::<QueueView>("queue/list.json");
     round_trip::<EnqueueRequest>("queue/add_request.json");
     round_trip::<SourceList>("sources/list.json");

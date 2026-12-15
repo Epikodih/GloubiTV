@@ -2,6 +2,7 @@
 import 'package:epikodi_tv/player/playback_state.dart';
 import 'package:epikodi_tv/player/player_screen.dart';
 import 'package:epikodi_tv/player/time_format.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,22 @@ void main() {
       expect(engine.calls, contains('pause'));
       expect(find.text(fr.playerPaused), findsOneWidget);
       expect(semanticsLabel(fr.playerPlay), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'piste audio non prise en charge : message passager, '
+        'la lecture continue', (tester) async {
+      await pumpPlayer(tester);
+      engine.emit((s) => s.copyWith(
+          playing: true,
+          notice: const PlaybackNotice.audioUnsupported('truehd')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player-notice')), findsOneWidget);
+      expect(find.text(fr.playerAudioUnsupported('TRUEHD')), findsOneWidget);
+      expect(find.textContaining(fr.playerError('').trim()), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.byKey(const ValueKey('player-notice')), findsNothing);
       await unmount(tester);
     });
 
@@ -126,6 +143,40 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(PlayerScreen), findsNothing);
       expect(engine.disposed, isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('souris : la bouger réaffiche les contrôles, Quitter ferme',
+        (tester) async {
+      await pumpTv(tester, const Text('médiathèque'));
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.push(MaterialPageRoute<void>(
+          builder: (_) => PlayerScreen(engine: engine, source: _source)));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(_hide);
+      await tester.pump();
+      expect(find.text('Big Buck Bunny'), findsNothing, reason: 'masqués');
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      await mouse.moveTo(const Offset(400, 300));
+      await tester.pump();
+      expect(find.text('Big Buck Bunny'), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-close')), findsOneWidget);
+
+      // Contrôles centrés : le titre au milieu de l'écran.
+      final screen = tester.getRect(find.byType(PlayerScreen));
+      expect(
+          (tester.getCenter(find.text('Big Buck Bunny')).dx - screen.center.dx)
+              .abs(),
+          lessThan(2));
+
+      await tester.tap(find.byKey(const ValueKey('player-close')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PlayerScreen), findsNothing);
+      await mouse.removePointer();
       await unmount(tester);
     });
 

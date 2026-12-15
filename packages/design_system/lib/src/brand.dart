@@ -39,49 +39,56 @@ class GloubiLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fontSize = size * 0.72;
+    // scaleDown : taille réelle s'il y a la place, sinon le logo entier est
+    // réduit d'un bloc au lieu de déborder (colonne étroite, fenêtre pas
+    // encore à sa taille au lancement sous Windows).
     return Semantics(
       label: 'GloubiTV',
       header: true,
       excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Le widget Gloubi existant, en image fixe par défaut.
-          mascot ?? Gloubi(size: size),
-          if (showWordmark) ...[
-            SizedBox(width: size * 0.2),
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                  text: 'Gloubi',
-                  style: TextStyle(
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w300,
-                    color: AppColors.text,
-                    letterSpacing: -1,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Le widget Gloubi existant, en image fixe par défaut.
+            mascot ?? Gloubi(size: size),
+            if (showWordmark) ...[
+              SizedBox(width: size * 0.2),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: 'Gloubi',
+                    style: TextStyle(
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w300,
+                      color: AppColors.text,
+                      letterSpacing: -1,
+                    ),
                   ),
-                ),
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: ShaderMask(
-                    blendMode: BlendMode.srcIn,
-                    shaderCallback: (r) => AppBrand.gradient.createShader(r),
-                    child: Text(
-                      'TV',
-                      style: TextStyle(
-                        fontSize: fontSize,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        letterSpacing: -1,
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: ShaderMask(
+                      blendMode: BlendMode.srcIn,
+                      shaderCallback: (r) => AppBrand.gradient.createShader(r),
+                      child: Text(
+                        'TV',
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -1,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ]),
-            ),
+                ]),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

@@ -58,8 +58,9 @@ void main() {
           ...[r.request, r.response].whereType<String>(),
         'routes.json',
         'errors/error.json', // modèle d'erreur commun
-        // événement WebSocket (GET /api/ws), pas une réponse de route
+        // événements WebSocket (GET /api/ws), pas des réponses de route
         'events/player_command_load.json',
+        'events/library_scan_progress.json',
       };
       final unused = <String>[];
       for (final f in dir.listSync(recursive: true).whereType<File>()) {
@@ -152,8 +153,10 @@ void main() {
       final payload = json['pairing']['qr']['payload'] as String;
       final uri = Uri.parse(payload);
       expect(uri.queryParameters['code'], json['pairing']['code']);
-      expect(uri.queryParameters['host'], json['lan_ip']);
-      expect(uri.queryParameters['port'], isNotEmpty);
+      // Adresse de la télécommande web servie par le cœur.
+      expect(uri.host, json['lan_ip']);
+      expect(uri.hasPort, isTrue);
+      expect(uri.path, '/remote/');
       expect(uri.queryParameters['sid'], json['tv_session_id']);
     });
 

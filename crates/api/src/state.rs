@@ -46,6 +46,9 @@ pub struct ApiConfig {
     pub extensions_catalog: Option<PathBuf>,
     /// Dossier des thèmes (un sous-dossier par thème).
     pub themes_dir: Option<PathBuf>,
+    /// Build web de la télécommande, servi sur `/remote/`. `None` : pas de
+    /// télécommande web (la page le dit).
+    pub remote_web_dir: Option<PathBuf>,
     pub pairing: PairingConfig,
     /// Délai ajouté après chaque échec (code, PIN), croissant.
     pub failure_delay: Duration,
@@ -64,6 +67,7 @@ impl ApiConfig {
             data_dir: data_dir.into(),
             extensions_catalog: None,
             themes_dir: None,
+            remote_web_dir: None,
             pairing: PairingConfig::default(),
             failure_delay: Duration::from_millis(250),
             token_ttl: Duration::from_secs(30 * 24 * 3600),
@@ -122,6 +126,8 @@ pub struct Inner {
     pub tv_changed: watch::Sender<u64>,
     pub player: Mutex<PlayerRuntime>,
     pub scan: Mutex<ScanStatus>,
+    /// Progression et annulation du scan en cours.
+    pub scan_control: Mutex<Option<Arc<epikodi_library::scanner::ScanControl>>>,
     /// Dernier champ texte annoncé par la TV : envoyé au téléphone qui ouvre
     /// son WebSocket pendant qu'un champ a le focus.
     pub text_input: Mutex<Option<epikodi_domain::protocol::TextInputState>>,
@@ -184,6 +190,7 @@ impl AppState {
             tv_changed,
             player: Mutex::new(PlayerRuntime::default()),
             scan: Mutex::new(ScanStatus::default()),
+            scan_control: Mutex::new(None),
             text_input: Mutex::new(None),
             scan_pending: std::sync::atomic::AtomicBool::new(false),
             providers,

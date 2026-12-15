@@ -20,7 +20,7 @@ use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 
 use epikodi_domain::app_state::check_volume;
-use epikodi_domain::media::Media;
+use epikodi_domain::media::{Media, MediaKind};
 use epikodi_domain::playback::{apply_position, resume_position, PlayerStatus, WatchProgress};
 use epikodi_domain::ports::{
     AppStateRepo, MediaRepo, PlaylistRepo, ProfileRepo, ProgressRepo, QueueRepo,
@@ -30,7 +30,9 @@ use epikodi_domain::protocol::{
     PlayerState, RemoteShortcut, RemoteShortcutRequest, RemoteTextRequest, TextInputState,
     TvCommand,
 };
-use epikodi_domain::queue::{next_in_queue, previous_in_queue, shuffled, QueueMode, RepeatMode};
+use epikodi_domain::queue::{
+    next_in_queue, previous_in_queue, stable_shuffle, QueueMode, RepeatMode,
+};
 use epikodi_domain::source::media_extension;
 use epikodi_domain::Id;
 
@@ -75,6 +77,9 @@ pub struct PlayerRuntime {
     pub state: PlayerState,
     pub last_save: Option<Instant>,
     pub shuffle_seed: u64,
+    /// Ordre aléatoire figé de la file (voir `stable_shuffle`) ; vidé à
+    /// chaque nouveau mélange.
+    pub shuffle_order: Vec<Id>,
 }
 
 impl Default for PlayerRuntime {
@@ -97,6 +102,7 @@ impl Default for PlayerRuntime {
             },
             last_save: None,
             shuffle_seed: 1,
+            shuffle_order: Vec::new(),
         }
     }
 }
@@ -130,13 +136,16 @@ fn playback_uri(m: &Media) -> String {
 }
 
 /// Ordre de lecture (mélangé si `shuffle`).
-fn play_order(state: &AppState, ids: &[Id], current: Option<Id>) -> Vec<Id> {
-    let p = lock(&state.player);
-    if p.state.shuffle {
-        shuffled(ids, current, p.shuffle_seed)
-    } else {
-        ids.to_vec()
+pub(crate) fn play_order(state: &AppState, ids: &[Id], current: Option<Id>) -> Vec<Id> {
+    let mut p = lock(&state.player);
+    if !p.state.shuffle {
+        return ids.to_vec();
     }
+    // Tiré une fois puis gardé : sinon chaque « suivant » remélangeait
+    // autour de l'élément en cours et la lecture tournait sur deux médias.
+    let order = stable_shuffle(&p.shuffle_order, ids, current, p.shuffle_seed);
+    p.shuffle_order = order.clone();
+    order
 }
 
 /// Charge un élément de la file sur la TV.
@@ -159,7 +168,8 @@ async fn load_item(
                 .get_media(item.media_id)?
                 .filter(|m| m.kind.is_leaf())
                 .ok_or_else(nothing_to_play)?;
-            let start = match (user, resume) {
+            // La musique repart toujours du début (pas de reprise).
+            let start = match (user, resume && m.kind != MediaKind::Track) {
                 (Some(u), true) => resume_position(s.get_progress(u, m.id)?.as_ref(), m.duration_s),
                 _ => 0,
             };
@@ -240,6 +250,22 @@ async fn advance(state: &AppState, forward: bool, auto: bool) -> ApiResult<Playe
     if let Some(item) = target {
         return load_item(state, user, item, !auto).await;
     }
+    // Suivant demandé à la main en fin de file : la lecture continue, on
+    // prévient simplement qu'il n'y a rien après.
+    if !auto {
+        return Err(ApiError::conflict(
+            if forward {
+                "end_of_queue"
+            } else {
+                "start_of_queue"
+            },
+            if forward {
+                "Rien après dans la file."
+            } else {
+                "Rien avant dans la file."
+            },
+        ));
+    }
     if auto {
         // Fin de la file : épisode suivant, si le profil le veut.
         if let Some(next) = next_episode_for_current(state).await? {
@@ -312,7 +338,9 @@ pub async fn play(
             "un seul parmi media_id, queue_item_id, playlist_id",
         ));
     }
-    let resume = req.resume.unwrap_or(true);
+    let shuffle = req.shuffle;
+    // Aléatoire : on part d'un élément tiré au sort, depuis son début.
+    let resume = req.resume.unwrap_or(true) && shuffle != Some(true);
     if req.playlist_id.is_some() && user.is_none() {
         return Err(ApiError::guest_forbidden());
     }
@@ -332,8 +360,19 @@ pub async fn play(
                         )
                     });
             }
+            // Épisode choisi seul : toute sa saison entre dans la file, la
+            // lecture part de lui (Précédent / Suivant passent aux épisodes
+            // voisins). Un morceau, lui, entre seul : pour tout l'album, on
+            // lance l'album.
+            let mut chosen: Option<Id> = None;
             let media_ids: Vec<Id> = match (req.media_id, req.playlist_id, user) {
-                (Some(id), _, _) => vec![id],
+                (Some(id), _, _) => match s.get_media(id)? {
+                    Some(m) if m.kind == MediaKind::Episode && m.parent_id.is_some() => {
+                        chosen = Some(id);
+                        vec![m.parent_id.unwrap_or(id)]
+                    }
+                    _ => vec![id],
+                },
                 (None, Some(pid), Some(u)) => {
                     s.get_playlist(u, pid)?.ok_or_else(|| {
                         ApiError::not_found("playlist_not_found", "Liste de lecture introuvable.")
@@ -342,12 +381,25 @@ pub async fn play(
                 }
                 _ => Vec::new(),
             };
-            let leaves = expand(s, &media_ids, vis)?;
+            let mut leaves = expand(s, &media_ids, vis)?;
+            if let Some(id) = chosen {
+                // Média hors de la liste de son parent (indisponible…) :
+                // lu seul, comme avant.
+                if !leaves.contains(&id) {
+                    leaves = expand(s, &[id], vis)?;
+                }
+            }
             if leaves.is_empty() {
                 return Err(nothing_to_play());
             }
             // Une série reprend au premier épisode non vu.
             let start = match (user, req.media_id) {
+                _ if shuffle == Some(true) && chosen.is_none() => {
+                    rand::thread_rng().gen_range(0..leaves.len())
+                }
+                _ if chosen.is_some() => {
+                    leaves.iter().position(|l| Some(*l) == chosen).unwrap_or(0)
+                }
                 (Some(u), Some(_)) if leaves.len() > 1 => {
                     let rows = s.progress_for(u, &leaves)?;
                     leaves
@@ -357,10 +409,42 @@ pub async fn play(
                 }
                 _ => 0,
             };
-            let items = s.enqueue(&leaves, QueueMode::Replace, None)?;
+            // « Lire » ne vide plus la file : le média passe devant, juste
+            // après celui en cours (gardé pour Précédent), et ce qui
+            // attendait reste derrière. Sans lecture en cours : en tête.
+            // Les mêmes médias déjà dans la file sont retirés (pas de
+            // doublon), y compris celui en cours s'il est relancé.
+            let current = lock(&st.player)
+                .state
+                .now_playing
+                .as_ref()
+                .and_then(|n| n.queue_item_id);
+            let queue = s.queue()?;
+            let mut anchor = current.filter(|c| queue.iter().any(|i| i.id == *c));
+            if let Some(pos) = queue.iter().position(|i| Some(i.id) == anchor) {
+                if leaves.contains(&queue[pos].media_id) {
+                    anchor = queue[..pos]
+                        .iter()
+                        .rev()
+                        .find(|i| !leaves.contains(&i.media_id))
+                        .map(|i| i.id);
+                }
+            }
+            for old in queue.iter().filter(|i| leaves.contains(&i.media_id)) {
+                s.remove_queue_item(old.id)?;
+            }
+            let items = s.enqueue(&leaves, QueueMode::Next, anchor)?;
+            if let Some(on) = shuffle {
+                s.set_shuffle(on)?;
+            }
             {
                 // nouvelle file : nouveau mélange
-                lock(&st.player).shuffle_seed = rand::thread_rng().gen();
+                let mut p = lock(&st.player);
+                if let Some(on) = shuffle {
+                    p.state.shuffle = on;
+                }
+                p.shuffle_seed = rand::thread_rng().gen();
+                p.shuffle_order.clear();
             }
             Ok(items[start].id)
         })
@@ -470,6 +554,7 @@ pub async fn apply_command(state: &AppState, cmd: PlayerCommand) -> ApiResult<Pl
             let mut p = lock(&state.player);
             p.state.shuffle = enabled;
             p.shuffle_seed = rand::thread_rng().gen();
+            p.shuffle_order.clear();
         }
         C::Repeat { mode } => {
             state.db(move |s| Ok(s.set_repeat(mode)?)).await?;
@@ -681,7 +766,9 @@ pub async fn shortcut(
             Some(l @ ("fr" | "en")) => Some(l.to_string()),
             _ => return Err(ApiError::validation("language", "fr ou en")),
         },
-        RemoteShortcut::Profile | RemoteShortcut::SwitchProfile => None,
+        RemoteShortcut::Profile | RemoteShortcut::SwitchProfile | RemoteShortcut::PlayerToggle => {
+            None
+        }
     };
     state.emit(Event::RemoteShortcut {
         shortcut: req.shortcut,

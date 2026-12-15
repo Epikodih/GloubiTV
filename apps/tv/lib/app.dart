@@ -9,6 +9,7 @@ import 'locale.dart';
 import 'pairing/pairing_screen.dart';
 import 'player/server_player.dart';
 import 'remote/remote_keys.dart';
+import 'widgets/back_navigation.dart';
 import 'theme/theme_controller.dart';
 import 'window.dart';
 
@@ -107,7 +108,12 @@ class _GloubiTvAppState extends State<GloubiTvApp> {
               child: PlaybackHost(
                 navigator: _navigator,
                 linkFactory: () => ServerPlayerLink(baseUrl: serverUrl),
-                child: child ?? const SizedBox.shrink(),
+                // Retour / Accueil au clavier et à la souris : la TV se
+                // parcourt entièrement sans le téléphone.
+                child: BackNavigation(
+                  navigator: _navigator,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

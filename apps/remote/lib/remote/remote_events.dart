@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'ws/ws_connect.dart';
 
 /// Champ texte qui a le focus sur la TV : le téléphone ouvre son clavier.
 /// Événement `{"type": "text_input", "active": true, ...}` du serveur.
@@ -67,7 +68,7 @@ class WsRemoteEvents implements RemoteEventsSource {
   final void Function(Map<String, dynamic> event) onEvent;
   final Duration retryDelay;
 
-  WebSocket? _socket;
+  WsConnection? _socket;
   bool _closed = false;
 
   @override
@@ -108,18 +109,16 @@ class WsRemoteEvents implements RemoteEventsSource {
   Future<void> _run() async {
     while (!_closed) {
       try {
-        final socket = await WebSocket.connect(
-          wsUri(baseUrl).toString(),
-          headers: {
-            if (token != null) HttpHeaders.authorizationHeader: 'Bearer $token',
-          },
-        );
+        final socket = await connectWs(wsUri(baseUrl), token);
         if (_closed) {
           await socket.close();
           return;
         }
         _socket = socket;
-        await for (final message in socket) {
+        // Le cœur renvoie l'état du lecteur à l'ouverture : c'est la
+        // resynchronisation après une coupure.
+        onEvent(const {'type': 'connection', 'connected': true});
+        await for (final message in socket.messages) {
           if (_closed) return;
           final event = decode(message);
           if (event == null) continue;
@@ -130,14 +129,16 @@ class WsRemoteEvents implements RemoteEventsSource {
             return;
           }
         }
-      } on WebSocketException catch (e) {
+      } on WsUnauthorized {
         // Jeton refusé dès l'ouverture (401) : désappairé.
-        if (e.message.contains('401')) {
-          onEvent(const {'type': 'unauthorized'});
-          return;
-        }
+        onEvent(const {'type': 'unauthorized'});
+        return;
       } catch (_) {
         // serveur arrêté, réseau coupé : on réessaie
+      }
+      if (_socket != null && !_closed) {
+        // Coupure : l'écran affiche « Reconnexion… » sans perdre l'état.
+        onEvent(const {'type': 'connection', 'connected': false});
       }
       _socket = null;
       if (!_closed) await Future<void>.delayed(retryDelay);

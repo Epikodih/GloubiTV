@@ -109,9 +109,64 @@ pub fn shuffled(order: &[Id], current: Option<Id>, seed: u64) -> Vec<Id> {
     current.into_iter().chain(rest).collect()
 }
 
+/// Ordre aléatoire figé de la file : tiré une seule fois (élément en cours
+/// en tête), puis gardé d'un « suivant » à l'autre pour passer par tous les
+/// éléments. [previous] : ordre gardé jusqu'ici (vide : on tire). Les
+/// éléments retirés de la file disparaissent ; ceux ajoutés depuis sont
+/// mélangés à la fin.
+pub fn stable_shuffle(previous: &[Id], ids: &[Id], current: Option<Id>, seed: u64) -> Vec<Id> {
+    let mut order: Vec<Id> = previous
+        .iter()
+        .copied()
+        .filter(|id| ids.contains(id))
+        .collect();
+    if order.is_empty() {
+        return shuffled(ids, current.filter(|c| ids.contains(c)), seed);
+    }
+    let fresh: Vec<Id> = ids
+        .iter()
+        .copied()
+        .filter(|id| !order.contains(id))
+        .collect();
+    order.extend(shuffled(&fresh, None, seed));
+    order
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aleatoire_fige_passe_par_tous_les_elements() {
+        let ids: Vec<Id> = (1..=8).collect();
+        let first = stable_shuffle(&[], &ids, Some(1), 7);
+        assert_eq!(first[0], 1, "élément en cours en tête");
+        // Suivant après suivant : l'ordre ne bouge pas, tout est lu une fois.
+        let mut cur = Some(1);
+        let mut seen = vec![1];
+        let mut order = first.clone();
+        for _ in 1..ids.len() {
+            order = stable_shuffle(&order, &ids, cur, 7);
+            assert_eq!(order, first);
+            cur = next_in_queue(&order, cur, RepeatMode::Off);
+            seen.push(cur.unwrap());
+        }
+        seen.sort();
+        assert_eq!(seen, ids);
+        assert_eq!(next_in_queue(&order, cur, RepeatMode::Off), None);
+
+        // Élément retiré : disparaît ; ajouté : à la fin.
+        let fewer: Vec<Id> = ids
+            .iter()
+            .copied()
+            .filter(|i| *i != first[3])
+            .chain([42])
+            .collect();
+        let next = stable_shuffle(&first, &fewer, cur, 7);
+        assert!(!next.contains(&first[3]));
+        assert_eq!(*next.last().unwrap(), 42);
+        assert_eq!(&next[..3], &first[..3]);
+    }
 
     #[test]
     fn suivant() {

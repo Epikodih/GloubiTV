@@ -48,6 +48,30 @@ void main() {
   });
 
   group('conversion des pistes media_kit', () {
+    test('codec non décodable : reconnu, piste de remplacement choisie', () {
+      expect(
+          undecodableCodec(
+              "Failed to initialize a decoder for codec 'truehd'."),
+          'truehd');
+      expect(undecodableCodec('Failed to open file'), isNull);
+      const fr = MediaTrack(id: '1', language: 'fre', codec: 'truehd');
+      const frAc3 = MediaTrack(id: '2', language: 'fre', codec: 'ac3');
+      const en = MediaTrack(id: '3', language: 'eng', codec: 'aac');
+      // Même langue d'abord.
+      expect(fallbackAudioTrack([en, fr, frAc3], fr, {'truehd'}), frAc3);
+      // Sinon la première qui se décode.
+      expect(fallbackAudioTrack([fr, en], fr, {'truehd'}), en);
+      expect(fallbackAudioTrack([fr], fr, {'truehd'}), isNull);
+    });
+
+    test('piste active lue dans mpv (choix automatique au lancement)', () {
+      final byId = {'1': 'fr', '2': 'en'};
+      expect(selectedTrack('1', byId), 'fr');
+      expect(selectedTrack(' 2\n', byId), 'en');
+      expect(selectedTrack('', byId), isNull, reason: 'aucune piste active');
+      expect(selectedTrack('9', byId), isNull);
+    });
+
     test('realTracks retire les pistes virtuelles auto et no', () {
       final tracks = [
         AudioTrack.auto(),
@@ -73,5 +97,19 @@ void main() {
               .isAudioDescription,
           isFalse);
     });
+  });
+
+  test('reprise : 0:00 annoncé par mpv masqué jusqu\'à la position', () {
+    Duration? resume = const Duration(minutes: 41);
+    void release(Duration? r) => resume = r;
+    expect(resumedPosition(resume, Duration.zero, release),
+        const Duration(minutes: 41));
+    expect(resume, isNotNull);
+    expect(
+        resumedPosition(
+            resume, const Duration(minutes: 41, seconds: 1), release),
+        const Duration(minutes: 41, seconds: 1));
+    expect(resume, isNull);
+    expect(resumedPosition(resume, Duration.zero, release), Duration.zero);
   });
 }

@@ -151,5 +151,16 @@ void main() {
       expect(find.bySemanticsLabel('GloubiTV'), findsOneWidget);
       handle.dispose();
     });
+
+    testWidgets('place étroite : réduit au lieu de déborder', (tester) async {
+      // Comme la colonne de l'appairage (~104 px) au lancement sous Windows.
+      await tester.pumpWidget(wrap(const Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: 104, child: GloubiLogo(size: 56)),
+      )));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(GloubiLogo)).width,
+          lessThanOrEqualTo(104));
+    });
   });
 }

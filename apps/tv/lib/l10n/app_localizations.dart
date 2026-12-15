@@ -269,7 +269,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairingInstruction.
   ///
   /// In fr, this message translates to:
-  /// **'Scannez le QR code ou saisissez le code dans l’application.'**
+  /// **'Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.'**
   String get pairingInstruction;
 
   /// No description provided for @newCode.
@@ -1207,6 +1207,270 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Aperçu des sous-titres'**
   String get subtitlePreview;
+
+  /// No description provided for @playShuffle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lecture aléatoire'**
+  String get playShuffle;
+
+  /// No description provided for @playNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire ensuite'**
+  String get playNext;
+
+  /// No description provided for @addToQueue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter à la file'**
+  String get addToQueue;
+
+  /// No description provided for @addTitleToQueue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter {title} à la file'**
+  String addTitleToQueue(String title);
+
+  /// No description provided for @playTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire {title}'**
+  String playTitle(String title);
+
+  /// No description provided for @addedNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sera lu juste après.'**
+  String get addedNext;
+
+  /// No description provided for @addedToQueue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouté à la file.'**
+  String get addedToQueue;
+
+  /// No description provided for @queueUpdateError.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de modifier la file.'**
+  String get queueUpdateError;
+
+  /// No description provided for @playStarted.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lecture lancée.'**
+  String get playStarted;
+
+  /// No description provided for @nothingToPlay.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien à lire ici.'**
+  String get nothingToPlay;
+
+  /// No description provided for @emptyContainer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien ici pour le moment.'**
+  String get emptyContainer;
+
+  /// No description provided for @sectionSeasons.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saisons'**
+  String get sectionSeasons;
+
+  /// No description provided for @sectionEpisodes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisodes'**
+  String get sectionEpisodes;
+
+  /// No description provided for @sectionAlbums.
+  ///
+  /// In fr, this message translates to:
+  /// **'Albums'**
+  String get sectionAlbums;
+
+  /// No description provided for @sectionTracks.
+  ///
+  /// In fr, this message translates to:
+  /// **'Morceaux'**
+  String get sectionTracks;
+
+  /// No description provided for @seasonNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saison {number}'**
+  String seasonNumber(int number);
+
+  /// No description provided for @seasonSelected.
+  ///
+  /// In fr, this message translates to:
+  /// **'{season}, choisie'**
+  String seasonSelected(String season);
+
+  /// No description provided for @specials.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisodes spéciaux'**
+  String get specials;
+
+  /// No description provided for @episodeNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisode {number}'**
+  String episodeNumber(int number);
+
+  /// No description provided for @trackNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Piste {number}'**
+  String trackNumber(int number);
+
+  /// No description provided for @kindSeason.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saison'**
+  String get kindSeason;
+
+  /// No description provided for @kindEpisode.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisode'**
+  String get kindEpisode;
+
+  /// No description provided for @kindArtist.
+  ///
+  /// In fr, this message translates to:
+  /// **'Artiste'**
+  String get kindArtist;
+
+  /// No description provided for @kindAlbum.
+  ///
+  /// In fr, this message translates to:
+  /// **'Album'**
+  String get kindAlbum;
+
+  /// No description provided for @kindTrack.
+  ///
+  /// In fr, this message translates to:
+  /// **'Morceau'**
+  String get kindTrack;
+
+  /// No description provided for @volumeLevel.
+  ///
+  /// In fr, this message translates to:
+  /// **'Volume {level} %'**
+  String volumeLevel(int level);
+
+  /// No description provided for @volumeMuted.
+  ///
+  /// In fr, this message translates to:
+  /// **'Son coupé'**
+  String get volumeMuted;
+
+  /// No description provided for @playerClose.
+  ///
+  /// In fr, this message translates to:
+  /// **'Quitter le lecteur'**
+  String get playerClose;
+
+  /// No description provided for @playerMinimize.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire le lecteur'**
+  String get playerMinimize;
+
+  /// No description provided for @playerExpand.
+  ///
+  /// In fr, this message translates to:
+  /// **'Agrandir le lecteur'**
+  String get playerExpand;
+
+  /// No description provided for @miniBarLabel.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours : {title}'**
+  String miniBarLabel(String title);
+
+  /// No description provided for @scanRunning.
+  ///
+  /// In fr, this message translates to:
+  /// **'Scan de la médiathèque'**
+  String get scanRunning;
+
+  /// No description provided for @scanListing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recherche des fichiers… {count} trouvés'**
+  String scanListing(int count);
+
+  /// No description provided for @scanProcessing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Analyse : {done} / {total}'**
+  String scanProcessing(int done, int total);
+
+  /// No description provided for @scanProcessingSource.
+  ///
+  /// In fr, this message translates to:
+  /// **'Analyse de {source} : {done} / {total}'**
+  String scanProcessingSource(String source, int done, int total);
+
+  /// No description provided for @scanEnriching.
+  ///
+  /// In fr, this message translates to:
+  /// **'Récupération des infos (affiches, résumés)…'**
+  String get scanEnriching;
+
+  /// No description provided for @scanDone.
+  ///
+  /// In fr, this message translates to:
+  /// **'Scan terminé'**
+  String get scanDone;
+
+  /// No description provided for @scanCancelled.
+  ///
+  /// In fr, this message translates to:
+  /// **'Scan annulé'**
+  String get scanCancelled;
+
+  /// No description provided for @scanNothingNew.
+  ///
+  /// In fr, this message translates to:
+  /// **'rien de nouveau'**
+  String get scanNothingNew;
+
+  /// No description provided for @scanAdded.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 ajouté} other{{count} ajoutés}}'**
+  String scanAdded(int count);
+
+  /// No description provided for @scanUpdated.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 mis à jour} other{{count} mis à jour}}'**
+  String scanUpdated(int count);
+
+  /// No description provided for @scanMissing.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 disparu} other{{count} disparus}}'**
+  String scanMissing(int count);
+
+  /// No description provided for @scanErrors.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 erreur} other{{count} erreurs}}'**
+  String scanErrors(int count);
+
+  /// No description provided for @playerAudioUnsupported.
+  ///
+  /// In fr, this message translates to:
+  /// **'Piste audio {codec} non prise en charge : une autre piste la remplace.'**
+  String playerAudioUnsupported(String codec);
 
   /// No description provided for @extensionsTitle.
   ///

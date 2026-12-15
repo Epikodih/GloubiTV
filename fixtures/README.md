@@ -45,6 +45,8 @@ Chaque fichier fixe la **forme** d'une requête ou d'une réponse (champs et typ
 | `POST /api/sources` (201) | Bearer + compte non restreint | `sources/create_request.json` | `sources/create_response.json` |
 | `DELETE /api/sources/{id}` (204) | Bearer + compte non restreint | | |
 | `POST /api/sources/scan` (202) | Bearer + compte non restreint | `sources/scan_request.json` (facultatif) | `sources/scan_response.json` |
+| `GET /api/library/scan` | Bearer + profil choisi | | `library/scan_status.json` |
+| `DELETE /api/library/scan` (204) | Bearer + compte non restreint | | |
 | `GET /api/player` | Bearer | | `player/state.json` |
 | `POST /api/player/command` | Bearer | `player/command_request.json` | `player/state.json` |
 | `POST /api/player/play` | Bearer + profil choisi | `player/play_request.json` | `player/state.json` |
@@ -122,6 +124,9 @@ décrites dans `docs/dev/protocol.md`.
   - sans corps (ou `uris` vide) : **tous** les dossiers sont rescannés (bouton « Tout scanner ») ;
   - avec `{"uris": [...]}` : seulement ces dossiers (les `uri` de `sources/list`), par exemple le bouton « Rescanner » d'un dossier.
   Réponse `202` : `scanning` liste les dossiers dont le scan démarre ; il tourne en arrière-plan (`last_scan_at` et `media_count` se mettent à jour ensuite). Une URI qui n'est pas un dossier ajouté : `validation_failed` (`details.fields.uris`), rien n'est lancé.
+- `GET /api/library/scan` (`library/scan_status.json`) : le scan en cours ou le bilan du dernier. Pendant le scan, `phase` vaut `listing` (parcours des dossiers, `found` augmente), `processing` (barre de progression : `processed` sur `total`) puis `enriching` (affiches et résumés en ligne) ; `current_source` est le nom du dossier en cours. À la fin, `running` passe à `false`, `phase` à `null`. `errors` garde les 100 premières erreurs, `error_count` les compte toutes. Le même objet arrive sur le WebSocket : `library.scan_progress` chaque seconde pendant le scan (`events/library_scan_progress.json`), `library.updated` à la fin.
+- `DELETE /api/library/scan` : arrête le scan en cours (entre deux fichiers) ; le bilan final a `cancelled: true`. Sans scan en cours, ne fait rien.
+- Un média dont le fichier a disparu (`status: "missing"`) n'apparaît plus dans les listes, ni une série ou un album dont plus rien n'est disponible ; sa fiche (`GET /api/media/{id}`) reste accessible. Il revient avec le même identifiant si le fichier réapparaît, et il est supprimé après 30 jours d'absence.
 
 **Lecture pilotée par le cœur** : la TV ne choisit jamais seule ce qu'elle lit.
 - `POST /api/player/play` lance un média (toutes ses feuilles : une série reprend au premier épisode non vu), un élément de la file ou une liste de lecture. Un seul de `media_id`, `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) reprend là où le profil s'était arrêté. Rien à lire : `nothing_to_play`.
@@ -162,7 +167,7 @@ Seule exception : `GET /api/health` répond `503` avec `{"status": "starting"}` 
 
 1. La TV interroge `GET /api/tv/status` à intervalle régulier pour savoir quand l'appairage a réussi (pas de notification poussée).
 2. Créer un compte l'active aussitôt (`"active": true`).
-3. Le QR est une alternative au code tapé : il contient le code d'appairage (`code`), en plus de l'adresse, du port et de l'identifiant de session. Le téléphone connaît déjà le serveur : scanner suffit pour appairer (`POST /api/remote/pair` avec ce code). Aucun risque de plus : le même code est affiché en clair sous le QR. Le QR change donc à chaque nouveau code. Le schéma `mediacenter://` est provisoire.
+3. Le QR est une alternative au code tapé : il contient le code d'appairage (`code`), en plus de l'adresse, du port et de l'identifiant de session. Le téléphone connaît déjà le serveur : scanner suffit pour appairer (`POST /api/remote/pair` avec ce code). Aucun risque de plus : le même code est affiché en clair sous le QR. Le QR change donc à chaque nouveau code. Le QR est l'adresse de la télécommande web servie par le cœur (`http://<ip>:7878/remote/?sid=…&code=…`) : l'appareil photo du téléphone l'ouvre déjà appairée, et l'app Android lit le même QR.
 4. Le token expire au bout de 30 jours (`expires_at`, `null` s'il n'expire pas).
 5. Les médias `missing` sont renvoyés dans la liste.
 6. Favoris, « À regarder » et recherche passent par `GET /api/media` (paramètres `list`, `q`, `genre`, `max_age`) : même réponse partout, une seule route à tester. On ajoute ou retire avec `PUT` / `DELETE /api/media/{id}/favorite` (ou `/watchlist`).

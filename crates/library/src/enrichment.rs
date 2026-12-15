@@ -5,6 +5,7 @@
 //!   le média reste `unmatched` et sera retenté au prochain scan.
 //! - Les images sont téléchargées dans le cache local (consultable hors ligne).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use epikodi_domain::media::{MatchStatus, Media, MediaKind, MediaPatch};
@@ -27,6 +28,7 @@ pub struct Enricher<'a, R: MediaRepo + LibraryRepo + ?Sized> {
     repo: &'a R,
     providers: &'a [Arc<dyn MetadataProvider>],
     images: &'a dyn ImageCache,
+    cancel: Option<&'a AtomicBool>,
 }
 
 impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
@@ -39,13 +41,23 @@ impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
             repo,
             providers,
             images,
+            cancel: None,
         }
+    }
+
+    /// Arrêt entre deux médias quand le drapeau passe à vrai (scan annulé).
+    pub fn with_cancel(mut self, cancel: &'a AtomicBool) -> Self {
+        self.cancel = Some(cancel);
+        self
     }
 
     /// Enrichit les médias non reconnus (films, séries, artistes, albums).
     pub fn enrich_unmatched(&self, limit: u32) -> DomainResult<EnrichReport> {
         let mut report = EnrichReport::default();
         for media in self.repo.unmatched(limit)? {
+            if self.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                break;
+            }
             match self.enrich(&media) {
                 Ok(true) => report.enriched += 1,
                 Ok(false) => report.not_found += 1,

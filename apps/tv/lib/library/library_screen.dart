@@ -17,6 +17,7 @@ import '../widgets/profile_menu.dart';
 import 'library_section.dart';
 import 'home_extras.dart';
 import 'library_sidebar.dart';
+import 'media_browse.dart';
 import 'media_details.dart';
 import 'media_views.dart';
 import 'session_lists.dart';
@@ -40,7 +41,8 @@ import 'search_view.dart';
 /// profil). OK sur une affiche ouvre sa fiche ; « Lecture » y demande la
 /// lecture au cœur (`POST /api/player/play`), qui ouvre le lecteur par-dessus
 /// (voir `player/server_player.dart`) ; Retour revient sur la fiche.
-/// Parcourir une série ou un album (saisons, pistes) n'est pas encore branché.
+/// Une série, une saison, un artiste, un album ou un podcast s'ouvre en page
+/// ([MediaBrowseScreen]) : saisons et épisodes, albums et morceaux.
 class LibraryScreen extends StatefulWidget {
   /// Nom de la route de la médiathèque : la touche Accueil y revient.
   static const routeName = 'library';
@@ -249,6 +251,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// OK sur une affiche : fiche du média. Si les favoris ou « À regarder »
   /// ont changé, la liste affichée est rechargée.
   Future<void> _openMedia(Map<String, dynamic> item) async {
+    if (isContainerKind(item['kind'])) {
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => MediaBrowseScreen(
+            api: widget.api,
+            item: item,
+            guestLists: _isGuest ? _guestLists : null,
+          ),
+        ),
+      );
+      if (changed == true && mounted && _section.list != null) {
+        setState(() => _generation++);
+      }
+      return;
+    }
     final changed = await showMediaDetails(
       context,
       api: widget.api,

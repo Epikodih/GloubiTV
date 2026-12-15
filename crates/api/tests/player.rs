@@ -267,6 +267,43 @@ async fn reprise_a_la_position_sauvegardee() {
 }
 
 #[tokio::test]
+async fn la_musique_repart_du_debut() {
+    let (app, r, _) = setup().await;
+    let track = app.media(None, Track, "Chanson", Some(0)).await;
+    app.state
+        .db(move |s| {
+            s.conn()
+                .execute("UPDATE media SET duration_s = 1000 WHERE id = ?1", [track])
+                .unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    app.put(
+        &format!("/api/media/{track}/progress"),
+        json!({"position_s": 400}),
+        &r,
+    )
+    .await;
+    let (_, st) = app
+        .post("/api/player/play", json!({"media_id": track}), &r)
+        .await;
+    assert_eq!(st["position_s"], 0.0, "{st}");
+    // Ni bouton « Reprendre » (fiche), ni ligne « Reprendre » (accueil).
+    let (_, d) = app.get(&format!("/api/media/{track}"), &r).await;
+    assert_eq!(d["progress"]["resume_at_s"], 0, "{d}");
+    let (_, c) = app.get("/api/media/continue", &r).await;
+    assert!(
+        c["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["media"]["id"] != track),
+        "{c}"
+    );
+}
+
+#[tokio::test]
 async fn regles_de_lecture() {
     let (app, r, m) = setup().await;
     let (s, _) = app.post("/api/player/play", json!({}), &r).await;
@@ -365,6 +402,14 @@ async fn clavier_et_raccourcis_de_la_telecommande() {
         )
         .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = app
+        .post(
+            "/api/remote/shortcut",
+            json!({"shortcut": "player_toggle"}),
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
 
     let mut got = vec![];
     while let Ok(e) = events.try_recv() {
@@ -390,6 +435,11 @@ async fn clavier_et_raccourcis_de_la_telecommande() {
             },
             Event::RemoteShortcut {
                 shortcut: RemoteShortcut::SwitchProfile,
+                language: None
+            },
+            // Réduire / agrandir le lecteur de la TV : relayé tel quel.
+            Event::RemoteShortcut {
+                shortcut: RemoteShortcut::PlayerToggle,
                 language: None
             },
         ]
@@ -497,4 +547,251 @@ async fn flux_sse_de_la_tv() {
         .get("/api/tv/events?tv_session_id=inconnue", &Who::Tv)
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn episode_choisi_seul_toute_la_saison_dans_la_file() {
+    let app = TestApp::new();
+    let show = app.media(None, Series, "Série", Some(0)).await;
+    let season = app.media(Some(show), Season, "Saison 1", Some(0)).await;
+    let e1 = app.media(Some(season), Episode, "É1", Some(0)).await;
+    let e2 = app.media(Some(season), Episode, "É2", Some(0)).await;
+    let e3 = app.media(Some(season), Episode, "É3", Some(0)).await;
+    let album = app.media(None, Album, "Album", Some(0)).await;
+    let t1 = app.media(Some(album), Track, "M1", Some(0)).await;
+    let t2 = app.media(Some(album), Track, "M2", Some(0)).await;
+    let single = app.media(None, Track, "Seul", Some(0)).await;
+    let r = app.pair().await;
+    app.create_profile(&r, "Marc", 35, false).await;
+
+    // Épisode 2 : la saison entière dans la file, lecture sur l'épisode 2.
+    let (s, st) = app
+        .post("/api/player/play", json!({"media_id": e2}), &r)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!(st["now_playing"]["media"]["id"], e2);
+    let (_, q) = app.get("/api/queue", &r).await;
+    let ids: Vec<_> = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["media"]["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![e1, e2, e3]);
+
+    // Revenir en arrière dans la file, puis avancer.
+    let (_, st) = app
+        .post("/api/player/command", json!({"action": "previous"}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], e1);
+    let (_, st) = app
+        .post("/api/player/command", json!({"action": "next"}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], e2);
+
+    // Morceau d'un album choisi seul : il entre seul dans la file (juste
+    // après l'épisode en cours), pas tout l'album.
+    let queue_ids = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    let (_, st) = app
+        .post("/api/player/play", json!({"media_id": t2}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], t2);
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![e1, e2, t2, e3]);
+
+    // L'album lancé : tous ses morceaux, sans doublon de t2.
+    let (_, st) = app
+        .post("/api/player/play", json!({"media_id": album}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], t1);
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![e1, e2, t1, t2, e3]);
+
+    // Morceau seul (sans album) : lu seul, juste après le morceau en
+    // cours (t1, après Précédent). « Lire » ne vide pas la file : ce qui attendait reste
+    // (l'album est passé devant l'épisode 3, qui attend toujours).
+    let (_, st) = app
+        .post("/api/player/play", json!({"media_id": single}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], single);
+    let (_, q) = app.get("/api/queue", &r).await;
+    let ids: Vec<i64> = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["media"]["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![e1, e2, t1, single, t2, e3]);
+
+    // Relancer l'album : pas de doublon, il repasse devant.
+    app.post("/api/player/play", json!({"media_id": t1}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let ids: Vec<i64> = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["media"]["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![e1, e2, single, t1, t2, e3]);
+}
+
+#[tokio::test]
+async fn aleatoire_passe_par_toute_la_file() {
+    let app = TestApp::new();
+    let show = app.media(None, Series, "Série", Some(0)).await;
+    let season = app.media(Some(show), Season, "Saison 1", Some(0)).await;
+    let mut eps = Vec::new();
+    for i in 1..=6 {
+        eps.push(
+            app.media(Some(season), Episode, &format!("É{i}"), Some(0))
+                .await,
+        );
+    }
+    let r = app.pair().await;
+    app.create_profile(&r, "Marc", 35, false).await;
+
+    app.post("/api/player/play", json!({"media_id": eps[0]}), &r)
+        .await;
+    app.post(
+        "/api/player/command",
+        json!({"action": "shuffle", "enabled": true}),
+        &r,
+    )
+    .await;
+    let mut seen = vec![eps[0]];
+    for _ in 1..eps.len() {
+        let (_, st) = app
+            .post("/api/player/command", json!({"action": "next"}), &r)
+            .await;
+        seen.push(st["now_playing"]["media"]["id"].as_i64().unwrap());
+    }
+    let mut sorted = seen.clone();
+    sorted.sort();
+    assert_eq!(sorted, eps, "chaque épisode une fois : {seen:?}");
+
+    // Précédent revient sur le précédent tiré, pas sur un autre.
+    let (_, st) = app
+        .post("/api/player/command", json!({"action": "previous"}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], seen[seen.len() - 2]);
+}
+
+#[tokio::test]
+async fn fin_de_file_et_file_dans_l_ordre_de_lecture() {
+    let (app, r, m) = setup().await;
+    app.post("/api/queue", json!({"media_ids": m, "mode": "replace"}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let last = q["items"][2]["id"].as_i64().unwrap();
+    app.post("/api/player/play", json!({"queue_item_id": last}), &r)
+        .await;
+
+    // Suivant à la main sur le dernier : refusé, la lecture continue.
+    let (s, e) = app
+        .post("/api/player/command", json!({"action": "next"}), &r)
+        .await;
+    assert_eq!(s, StatusCode::CONFLICT, "{e}");
+    assert_eq!(e["error"]["code"], "end_of_queue", "{e}");
+    let (_, st) = app.get("/api/player", &r).await;
+    assert_eq!(st["now_playing"]["media"]["id"], m[2]);
+    assert_ne!(st["status"], "stopped");
+
+    // Aléatoire : la file s'affiche dans l'ordre que suit « suivant ».
+    let first = q["items"][0]["id"].as_i64().unwrap();
+    app.post("/api/player/play", json!({"queue_item_id": first}), &r)
+        .await;
+    app.post(
+        "/api/player/command",
+        json!({"action": "shuffle", "enabled": true}),
+        &r,
+    )
+    .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let shown: Vec<i64> = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["media"]["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(shown[0], m[0], "élément en cours en tête");
+    let mut played = vec![m[0]];
+    for _ in 1..m.len() {
+        let (_, st) = app
+            .post("/api/player/command", json!({"action": "next"}), &r)
+            .await;
+        played.push(st["now_playing"]["media"]["id"].as_i64().unwrap());
+    }
+    assert_eq!(played, shown, "suivant suit la file affichée");
+}
+
+#[tokio::test]
+async fn bouton_aleatoire_et_bouton_lire() {
+    let app = TestApp::new();
+    let show = app.media(None, Series, "Série", Some(0)).await;
+    let season = app.media(Some(show), Season, "Saison 1", Some(0)).await;
+    let mut eps = Vec::new();
+    for i in 1..=12 {
+        eps.push(
+            app.media(Some(season), Episode, &format!("É{i}"), Some(0))
+                .await,
+        );
+    }
+    let r = app.pair().await;
+    app.create_profile(&r, "Marc", 35, false).await;
+
+    // « Lecture aléatoire » : mélange actif dès le départ, premier épisode
+    // tiré au sort (sur plusieurs essais, pas toujours le premier).
+    let mut starts = Vec::new();
+    for _ in 0..6 {
+        let (s, st) = app
+            .post(
+                "/api/player/play",
+                json!({"media_id": show, "shuffle": true}),
+                &r,
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK, "{st}");
+        assert_eq!(st["shuffle"], true);
+        starts.push(st["now_playing"]["media"]["id"].as_i64().unwrap());
+    }
+    assert!(starts.iter().any(|id| *id != eps[0]), "{starts:?}");
+
+    // Toute la file passe, sans répétition.
+    let mut seen = vec![*starts.last().unwrap()];
+    for _ in 1..eps.len() {
+        let (_, st) = app
+            .post("/api/player/command", json!({"action": "next"}), &r)
+            .await;
+        seen.push(st["now_playing"]["media"]["id"].as_i64().unwrap());
+    }
+    seen.sort();
+    assert_eq!(seen, eps);
+
+    // « Lire » : retour à l'ordre (la série reprend au premier épisode non
+    // vu), puis l'épisode qui suit vraiment.
+    let (_, st) = app
+        .post(
+            "/api/player/play",
+            json!({"media_id": eps[2], "resume": false, "shuffle": false}),
+            &r,
+        )
+        .await;
+    assert_eq!(st["shuffle"], false);
+    assert_eq!(st["now_playing"]["media"]["id"], eps[2]);
+    for want in &eps[3..6] {
+        let (_, st) = app
+            .post("/api/player/command", json!({"action": "next"}), &r)
+            .await;
+        assert_eq!(st["now_playing"]["media"]["id"], *want);
+    }
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(q["shuffle"], false);
 }

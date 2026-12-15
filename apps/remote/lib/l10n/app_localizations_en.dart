@@ -271,4 +271,309 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pinPadErase => 'Delete';
+
+  @override
+  String get tabRemote => 'Remote';
+
+  @override
+  String get tabLibrary => 'Library';
+
+  @override
+  String get tabHome => 'Home';
+
+  @override
+  String get tabMovies => 'Movies';
+
+  @override
+  String get tabSeries => 'TV shows';
+
+  @override
+  String get tabMusic => 'Music';
+
+  @override
+  String get tabPodcasts => 'Podcasts';
+
+  @override
+  String get libraryNeedsProfile =>
+      'Pick a profile on the TV to browse the library.';
+
+  @override
+  String get searchHint => 'Search for a title';
+
+  @override
+  String get searchLabel => 'Search the library';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String get noResults => 'No results.';
+
+  @override
+  String get emptyCategory => 'Nothing here yet.';
+
+  @override
+  String get noMediaYet => 'Nothing to resume and nothing new yet.';
+
+  @override
+  String get libraryLoadError => 'Couldn\'t load the library.';
+
+  @override
+  String get homeResume => 'Continue watching';
+
+  @override
+  String get homeRecent => 'Recently added';
+
+  @override
+  String get emptyContainer => 'This item is empty.';
+
+  @override
+  String get sectionSeasons => 'Seasons';
+
+  @override
+  String get sectionEpisodes => 'Episodes';
+
+  @override
+  String get sectionArtists => 'Artists';
+
+  @override
+  String get sectionAlbums => 'Albums';
+
+  @override
+  String get sectionTracks => 'Tracks';
+
+  @override
+  String get kindMovie => 'Movie';
+
+  @override
+  String get kindSeries => 'TV show';
+
+  @override
+  String get kindSeason => 'Season';
+
+  @override
+  String get kindEpisode => 'Episode';
+
+  @override
+  String get kindArtist => 'Artist';
+
+  @override
+  String get kindAlbum => 'Album';
+
+  @override
+  String get kindTrack => 'Track';
+
+  @override
+  String get kindPodcast => 'Podcast';
+
+  @override
+  String get kindPodcastEpisode => 'Podcast episode';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Season $number';
+  }
+
+  @override
+  String episodeNumber(int number) {
+    return 'Episode $number';
+  }
+
+  @override
+  String trackNumber(int number) {
+    return 'Track $number';
+  }
+
+  @override
+  String durationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String durationHours(int hours, int minutes) {
+    return '$hours h $minutes';
+  }
+
+  @override
+  String get unavailable => 'Unavailable';
+
+  @override
+  String get fileMissing => 'The file is gone: it can\'t be played.';
+
+  @override
+  String get allAges => 'All ages';
+
+  @override
+  String ageRating(int age) {
+    return '$age+';
+  }
+
+  @override
+  String get play => 'Play';
+
+  @override
+  String get pause => 'Pause';
+
+  @override
+  String get playOnTv => 'Play on TV';
+
+  @override
+  String playTitleOnTv(String title) {
+    return 'Play $title on TV';
+  }
+
+  @override
+  String resumeAt(String time) {
+    return 'Resume at $time';
+  }
+
+  @override
+  String get restart => 'Start over';
+
+  @override
+  String get playShuffle => 'Shuffle play';
+
+  @override
+  String get playNext => 'Play next';
+
+  @override
+  String get addToQueue => 'Add to queue';
+
+  @override
+  String get playingOnTv => 'Playing on the TV.';
+
+  @override
+  String get addedNext => 'Will play next.';
+
+  @override
+  String get addedToQueue => 'Added to the queue.';
+
+  @override
+  String get nothingToPlay => 'Nothing to play here.';
+
+  @override
+  String get playRequestError => 'The TV couldn\'t start playback.';
+
+  @override
+  String get nowPlaying => 'Now playing';
+
+  @override
+  String get nothingPlaying => 'Nothing is playing.';
+
+  @override
+  String get playerMinimize => 'Minimize player';
+
+  @override
+  String get playerReconnecting => 'Reconnecting…';
+
+  @override
+  String miniPlayerSemantics(String title, String position, String duration) {
+    return 'Now playing: $title, $position of $duration. Open player';
+  }
+
+  @override
+  String spokenTime(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String positionSemantics(String position, String duration) {
+    return '$position of $duration';
+  }
+
+  @override
+  String get previous => 'Previous';
+
+  @override
+  String get next => 'Next';
+
+  @override
+  String seekBack(int seconds) {
+    return 'Back $seconds seconds';
+  }
+
+  @override
+  String seekForward(int seconds) {
+    return 'Forward $seconds seconds';
+  }
+
+  @override
+  String get mute => 'Mute';
+
+  @override
+  String get unmute => 'Unmute';
+
+  @override
+  String volumeSemantics(int level) {
+    return 'Volume $level%';
+  }
+
+  @override
+  String get shuffleOn => 'Shuffle on';
+
+  @override
+  String get shuffleOff => 'Shuffle off';
+
+  @override
+  String get repeatOff => 'Repeat off';
+
+  @override
+  String get repeatAll => 'Repeat all';
+
+  @override
+  String get repeatOne => 'Repeat one';
+
+  @override
+  String get audioTrack => 'Audio track';
+
+  @override
+  String get subtitles => 'Subtitles';
+
+  @override
+  String get subtitlesOff => 'Subtitles off';
+
+  @override
+  String get queueTitle => 'Queue';
+
+  @override
+  String get queueEmpty => 'The queue is empty.';
+
+  @override
+  String get queueClear => 'Clear all';
+
+  @override
+  String get queueCurrent => 'Playing';
+
+  @override
+  String queueRemove(String title) {
+    return 'Remove $title from queue';
+  }
+
+  @override
+  String queueWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Queue · $count items',
+      one: 'Queue · 1 item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get queuePlayInOrder => 'Play in order';
+
+  @override
+  String get playerTvToggle => 'Minimize or expand the player on the TV';
+
+  @override
+  String get tabFavorites => 'Favorites';
+
+  @override
+  String get tabWatchlist => 'My list';
+
+  @override
+  String moreOptionsFor(String title) {
+    return 'More options for $title';
+  }
 }

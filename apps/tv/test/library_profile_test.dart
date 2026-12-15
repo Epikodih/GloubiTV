@@ -29,10 +29,10 @@ void main() {
     test('play : POST /api/player/play avec media_id et resume', () async {
       await api.play(2);
       expect(backend.last('POST', '/api/player/play')?.body,
-          {'media_id': 2, 'resume': true});
+          {'media_id': 2, 'resume': true, 'shuffle': false});
       await api.play(6, resume: false);
       expect(backend.last('POST', '/api/player/play')?.body,
-          {'media_id': 6, 'resume': false});
+          {'media_id': 6, 'resume': false, 'shuffle': false});
     });
 
     test('fetchMedia lit la clé items de media/list.json', () async {

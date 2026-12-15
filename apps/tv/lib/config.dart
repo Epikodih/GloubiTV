@@ -30,8 +30,9 @@ enum WindowMode {
   windowed,
 }
 
-/// Mode au lancement. Passe à WindowMode.fullscreen pour la démo.
-const windowMode = WindowMode.maximized;
+/// Mode au lancement : plein écran, sans barre de titre (F11 pour en
+/// sortir).
+const windowMode = WindowMode.fullscreen;
 
 /// Taille de la fenêtre en mode [WindowMode.windowed], et taille de départ
 /// avant d'être agrandie/plein écran (le système s'en sert pour « restaurer »).
@@ -49,9 +50,10 @@ const minWindowHeight = 540.0;
 /// la première image visible. Mettre Duration.zero pour désactiver.
 const windowShowDelay = Duration(milliseconds: 150);
 
-/// Échap quitte le plein écran. À passer à false quand « Retour » (Échap)
-/// servira à naviguer entre les écrans.
-const escapeLeavesFullScreen = true;
+/// Échap quitte le plein écran. Faux : Échap sert de « Retour » (lecteur,
+/// écrans), il ne doit pas faire réapparaître la barre de la fenêtre.
+/// F11 bascule plein écran / fenêtre.
+const escapeLeavesFullScreen = false;
 
 const newCodeCooldown = Duration(seconds: 5);
 

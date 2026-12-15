@@ -18,7 +18,8 @@ void main() {
 
   setUp(() {
     backend = FixtureBackend();
-    client = EpikodiClient(baseUrl: 'http://tv.test', httpClient: backend.client);
+    client =
+        EpikodiClient(baseUrl: 'http://tv.test', httpClient: backend.client);
   });
 
   group('PairTarget.fromQr', () {
@@ -35,11 +36,29 @@ void main() {
     });
 
     test('code dans le QR (6 chiffres seulement)', () {
-      expect(PairTarget.fromQr('mediacenter://pair?host=1.2.3.4&code=482916')!.code,
+      expect(
+          PairTarget.fromQr('mediacenter://pair?host=1.2.3.4&code=482916')!
+              .code,
           '482916');
       expect(PairTarget.fromQr('mediacenter://pair?host=1.2.3.4&code=12')!.code,
           isNull);
-      expect(PairTarget.fromQr('mediacenter://pair?host=1.2.3.4')!.code, isNull);
+      expect(
+          PairTarget.fromQr('mediacenter://pair?host=1.2.3.4')!.code, isNull);
+      // QR actuel : l'adresse de la télécommande web.
+      final web = PairTarget.fromQr(
+          'http://192.168.1.42:7878/remote/?sid=a3f9c2e1&code=482916')!;
+      expect(web.host, '192.168.1.42');
+      expect(web.port, 7878);
+      expect(web.sessionId, 'a3f9c2e1');
+      expect(web.code, '482916');
+      expect(
+          PairTarget.parse(
+                  'http://192.168.1.42:7878/remote/?sid=x&code=482916')!
+              .code,
+          '482916');
+      // Une autre page web n'est pas un QR de TV.
+      expect(PairTarget.fromQr('http://example.com/?sid=1'), isNull);
+      expect(PairTarget.fromQr('https://example.com/remote/'), isNull);
     });
 
     test('port absent : port par défaut', () {
@@ -74,7 +93,8 @@ void main() {
           const PairTarget(host: '1.2.3.4', sessionId: 'x'));
     });
 
-    test('label affiche le port seulement s\'il n\'est pas celui par défaut', () {
+    test('label affiche le port seulement s\'il n\'est pas celui par défaut',
+        () {
       expect(PairTarget.parse('10.0.2.2')!.label, '10.0.2.2');
       expect(PairTarget.parse('10.0.2.2:9000')!.label, '10.0.2.2:9000');
     });
@@ -203,7 +223,8 @@ void main() {
       backend.fail('GET', '/api/session', status: 401, code: 'unauthorized');
       await expectLater(
         client.remote.session(),
-        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'unauthorized')),
+        throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'unauthorized')),
       );
     });
   });
@@ -244,8 +265,8 @@ void main() {
           status: 403, code: 'pin_invalid', details: {'attempts_left': 2});
       await expectLater(
         client.remote.selectProfile(profileId: 1, pin: '0000'),
-        throwsA(isA<ApiException>()
-            .having((e) => e.code, 'code', 'pin_invalid')),
+        throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'pin_invalid')),
       );
     });
   });

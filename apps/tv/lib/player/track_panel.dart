@@ -7,9 +7,12 @@ import '../widgets/pill_choice.dart';
 import 'playback_engine.dart';
 import 'playback_state.dart';
 import 'subtitle_style.dart';
+import 'track_preferences.dart';
 
-/// Ouvre le panneau « Audio et sous-titres » sur le côté droit de l'écran.
-/// Les choix s'appliquent tout de suite ; Retour ferme le panneau.
+/// Ouvre le panneau « Audio et sous-titres » en bas de l'écran, sur toute
+/// la largeur : audio, sous-titres et style côte à côte, tout sur une page
+/// (jamais de défilement). Les choix s'appliquent tout de suite, sans
+/// interrompre la lecture ; Retour ferme le panneau.
 Future<void> showTrackPanel(
   BuildContext context, {
   required PlaybackEngine engine,
@@ -33,7 +36,7 @@ Future<void> showTrackPanel(
         SingleActivator(LogicalKeyboardKey.backspace): DismissIntent(),
       },
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: Alignment.bottomCenter,
         child: TrackPanel(engine: engine, subtitleStyle: subtitleStyle),
       ),
     ),
@@ -54,14 +57,18 @@ class TrackPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width - 2 * AppSpacing.overscanH;
 
-    return Material(
-      color: AppColors.surface,
-      child: SizedBox(
-        width: (width * 0.4).clamp(420.0, 720.0),
-        height: double.infinity,
-        child: SafeArea(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.overscanH, 0, AppSpacing.overscanH, AppSpacing.overscanV),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: size.height * 0.82),
           child: FocusTraversalGroup(
             child: ListenableBuilder(
               listenable: Listenable.merge([engine.state, subtitleStyle]),
@@ -69,110 +76,175 @@ class TrackPanel extends StatelessWidget {
                 final state = engine.state.value;
                 final style = subtitleStyle.value;
                 void setStyle(SubtitleStyle s) => subtitleStyle.value = s;
+                const gap = SizedBox(width: AppSpacing.lg);
+                final divider = SizedBox(
+                  width: 2,
+                  height: 220,
+                  child: ColoredBox(color: AppColors.surfaceHigh),
+                );
 
-                return ListView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(l10n.playerTracks, style: AppText.headline),
-                    ),
-                    _Section(
-                      title: l10n.playerAudio,
-                      vertical: true,
-                      children: [
-                        if (state.audioTracks.isEmpty)
-                          Text(l10n.playerNoTrack, style: AppText.label),
-                        for (final (i, t) in state.audioTracks.indexed)
-                          PillChoice(
-                            text: trackLabel(t, i, l10n),
-                            selected: t == state.audioTrack,
-                            semanticPrefix: l10n.playerAudio,
-                            compact: true,
-                            // Focus d'ouverture : premier choix du panneau.
-                            autofocus: i == 0,
-                            onTap: () => engine.setAudioTrack(t),
+                // Tout tient sur une page : si les pistes sont nombreuses, le
+                // panneau se réduit d'un bloc au lieu de défiler.
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: width,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(l10n.playerTracks,
+                                style: AppText.headline),
                           ),
-                      ],
-                    ),
-                    _Section(
-                      title: l10n.playerSubtitles,
-                      vertical: true,
-                      children: [
-                        PillChoice(
-                          text: l10n.playerSubtitlesOff,
-                          selected: state.subtitleTrack == null,
-                          semanticPrefix: l10n.playerSubtitles,
-                          compact: true,
-                          autofocus: state.audioTracks.isEmpty,
-                          onTap: () => engine.setSubtitleTrack(null),
-                        ),
-                        for (final (i, t) in state.subtitleTracks.indexed)
-                          PillChoice(
-                            text: trackLabel(t, i, l10n),
-                            selected: t == state.subtitleTrack,
-                            semanticPrefix: l10n.playerSubtitles,
-                            compact: true,
-                            onTap: () => engine.setSubtitleTrack(t),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _Section(
+                                  title: l10n.playerAudio,
+                                  vertical: true,
+                                  children: [
+                                    if (state.audioTracks.isEmpty)
+                                      Text(l10n.playerNoTrack,
+                                          style: AppText.label),
+                                    for (final (i, t)
+                                        in state.audioTracks.indexed)
+                                      PillChoice(
+                                        text: trackLabel(t, i, l10n),
+                                        selected: t == state.audioTrack,
+                                        semanticPrefix: l10n.playerAudio,
+                                        compact: true,
+                                        // Focus d'ouverture : premier choix.
+                                        autofocus: i == 0,
+                                        onTap: () {
+                                          trackPreferences.chooseAudio(t);
+                                          engine.setAudioTrack(t);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              gap,
+                              divider,
+                              gap,
+                              Expanded(
+                                child: _Section(
+                                  title: l10n.playerSubtitles,
+                                  vertical: true,
+                                  children: [
+                                    PillChoice(
+                                      text: l10n.playerSubtitlesOff,
+                                      selected: state.subtitleTrack == null,
+                                      semanticPrefix: l10n.playerSubtitles,
+                                      compact: true,
+                                      autofocus: state.audioTracks.isEmpty,
+                                      onTap: () {
+                                        trackPreferences.chooseSubtitle(null);
+                                        engine.setSubtitleTrack(null);
+                                      },
+                                    ),
+                                    for (final (i, t)
+                                        in state.subtitleTracks.indexed)
+                                      PillChoice(
+                                        text: trackLabel(t, i, l10n),
+                                        selected: t == state.subtitleTrack,
+                                        semanticPrefix: l10n.playerSubtitles,
+                                        compact: true,
+                                        onTap: () {
+                                          trackPreferences.chooseSubtitle(t);
+                                          engine.setSubtitleTrack(t);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              gap,
+                              divider,
+                              gap,
+                              Expanded(
+                                flex: 2,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _Section(
+                                      title: l10n.subtitleSize,
+                                      children: [
+                                        for (final v in SubtitleSize.values)
+                                          PillChoice(
+                                            text: _sizeLabel(v, l10n),
+                                            selected: style.size == v,
+                                            semanticPrefix: l10n.subtitleSize,
+                                            compact: true,
+                                            onTap: () => setStyle(
+                                                style.copyWith(size: v)),
+                                          ),
+                                      ],
+                                    ),
+                                    _Section(
+                                      title: l10n.subtitleColor,
+                                      children: [
+                                        for (final v in SubtitleColor.values)
+                                          PillChoice(
+                                            text: _colorLabel(v, l10n),
+                                            selected: style.color == v,
+                                            semanticPrefix: l10n.subtitleColor,
+                                            compact: true,
+                                            onTap: () => setStyle(
+                                                style.copyWith(color: v)),
+                                          ),
+                                      ],
+                                    ),
+                                    _Section(
+                                      title: l10n.subtitleBackground,
+                                      children: [
+                                        for (final v
+                                            in SubtitleBackground.values)
+                                          PillChoice(
+                                            text: _backgroundLabel(v, l10n),
+                                            selected: style.background == v,
+                                            semanticPrefix:
+                                                l10n.subtitleBackground,
+                                            compact: true,
+                                            onTap: () => setStyle(
+                                                style.copyWith(background: v)),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    // Aperçu sur fond vidéo simulé : on juge
+                                    // la lisibilité avant de refermer.
+                                    ExcludeSemantics(
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding:
+                                            const EdgeInsets.all(AppSpacing.sm),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF5A6070),
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadius.md),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          l10n.subtitlePreview,
+                                          style: style.toTextStyle(),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                      ],
-                    ),
-                    _Section(
-                      title: l10n.subtitleSize,
-                      children: [
-                        for (final v in SubtitleSize.values)
-                          PillChoice(
-                            text: _sizeLabel(v, l10n),
-                            selected: style.size == v,
-                            semanticPrefix: l10n.subtitleSize,
-                            compact: true,
-                            onTap: () => setStyle(style.copyWith(size: v)),
-                          ),
-                      ],
-                    ),
-                    _Section(
-                      title: l10n.subtitleColor,
-                      children: [
-                        for (final v in SubtitleColor.values)
-                          PillChoice(
-                            text: _colorLabel(v, l10n),
-                            selected: style.color == v,
-                            semanticPrefix: l10n.subtitleColor,
-                            compact: true,
-                            onTap: () => setStyle(style.copyWith(color: v)),
-                          ),
-                      ],
-                    ),
-                    _Section(
-                      title: l10n.subtitleBackground,
-                      children: [
-                        for (final v in SubtitleBackground.values)
-                          PillChoice(
-                            text: _backgroundLabel(v, l10n),
-                            selected: style.background == v,
-                            semanticPrefix: l10n.subtitleBackground,
-                            compact: true,
-                            onTap: () =>
-                                setStyle(style.copyWith(background: v)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    // Aperçu sur fond vidéo simulé (gris moyen) : on juge la
-                    // lisibilité avant de refermer le panneau.
-                    ExcludeSemantics(
-                      child: Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        color: const Color(0xFF5A6070),
-                        alignment: Alignment.center,
-                        child: Text(
-                          l10n.subtitlePreview,
-                          style: style.toTextStyle(),
-                          textAlign: TextAlign.center,
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 );
               },
             ),

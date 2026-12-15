@@ -723,6 +723,34 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('langue changée sur la TV : le téléphone suit', (tester) async {
+      final world = TestWorld(saved: savedPairing());
+      await pumpRemote(tester, world);
+      expect(find.text(fr.keyBack), findsOneWidget);
+
+      // Relayée par le cœur (`remote.shortcut`), aplatie par le WebSocket.
+      world.events.emit({
+        'type': 'remote.shortcut',
+        'shortcut': 'language',
+        'language': 'en'
+      });
+      await settle(tester);
+      expect(find.text('EN'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget, reason: 'téléphone en anglais');
+      expect(world.commands.languages, isEmpty,
+          reason: 'rien n\'est renvoyé à la TV');
+
+      // Langue inconnue : ignorée.
+      world.events.emit({
+        'type': 'remote.shortcut',
+        'shortcut': 'language',
+        'language': 'de'
+      });
+      await settle(tester);
+      expect(find.text('Back'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('petit écran : le bouton de langue ne fait rien déborder',
         (tester) async {
       await pumpRemote(tester, TestWorld(saved: savedPairing()),

@@ -1,0 +1,25 @@
+{
+  "running": true,
+  "source_id": null,
+  "started_at": "2026-11-07T18:30:02Z",
+  "finished_at": null,
+  "phase": "processing",
+  "current_source": "Films",
+  "found": 412,
+  "total": 412,
+  "processed": 180,
+  "added": 12,
+  "updated": 1,
+  "moved": 1,
+  "missing": 2,
+  "unchanged": 160,
+  "skipped": 4,
+  "purged": 0,
+  "enriched": 0,
+  "cancelled": false,
+  "errors": [
+    "Films : file:///D:/Films/Privé : illisible, ignoré"
+  ],
+  "error_count": 1,
+  "duration_ms": null
+}

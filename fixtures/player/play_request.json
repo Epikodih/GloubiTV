@@ -2,5 +2,6 @@
   "media_id": 2,
   "queue_item_id": null,
   "playlist_id": null,
-  "resume": true
+  "resume": true,
+  "shuffle": false
 }

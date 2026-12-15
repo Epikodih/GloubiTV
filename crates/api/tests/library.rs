@@ -127,6 +127,7 @@ async fn ajouter_une_source_et_scanner() {
         .map(|i| i["title"].as_str().unwrap())
         .collect();
     assert_eq!(titles, ["Big Buck Bunny", "Sintel"]);
+    let sintel_id = list["items"][1]["id"].as_i64().unwrap();
     assert!(list["items"]
         .as_array()
         .unwrap()
@@ -138,7 +139,7 @@ async fn ajouter_une_source_et_scanner() {
     let (_, srcs) = app.get("/api/sources", &r).await;
     assert_eq!(srcs["sources"][0]["status"], "online");
 
-    // fichier supprimé : gardé, marqué disparu
+    // fichier supprimé : gardé, marqué disparu, plus listé
     fs::remove_file(media.join("Films/Sintel (2010).mkv")).unwrap();
     let (s, _) = app
         .post(&format!("/api/sources/{sid}/scan"), json!(null), &r)
@@ -146,15 +147,16 @@ async fn ajouter_une_source_et_scanner() {
     assert_eq!(s, StatusCode::ACCEPTED);
     let scan = wait_scan(&app, &r).await;
     assert_eq!(scan["missing"], 1, "{scan}");
+    assert_eq!(scan["phase"], Value::Null, "plus d'étape une fois fini");
+    assert_eq!(scan["processed"], scan["total"]);
     let (_, list) = app.get("/api/media?kind=movie", &r).await;
-    let sintel = list["items"]
+    assert!(list["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|i| i["title"] == "Sintel")
-        .unwrap()
-        .clone();
-    assert_eq!(sintel["status"], "missing");
+        .all(|i| i["title"] != "Sintel"));
+    let (_, sintel) = app.get(&format!("/api/media/{sintel_id}"), &r).await;
+    assert_eq!(sintel["status"], "missing", "{sintel}");
 
     // dossier racine supprimé : rien n'est marqué disparu de plus
     fs::remove_dir_all(&media).unwrap();
@@ -372,4 +374,94 @@ async fn paquet_invalide() {
         .post("/api/extensions", json!({"path": "/n/existe/pas"}), &r)
         .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn scan_des_seuls_dossiers_demandes_et_annulation() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    let mut uris = Vec::new();
+    for name in ["Films", "Séries", "Musique"] {
+        let dir = app.dir.path().join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let (s, _) = app
+            .post("/api/sources", json!({"uri": file_uri(&dir)}), &r)
+            .await;
+        assert_eq!(s, StatusCode::CREATED);
+        wait_scan(&app, &r).await;
+        uris.push(file_uri(&dir));
+    }
+    let scanned_at = |list: &Value, uri: &str| {
+        list["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["uri"] == uri)
+            .unwrap()["last_scan_at"]
+            .clone()
+    };
+    let (_, before) = app.get("/api/sources", &r).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await; // dates à la seconde
+
+    // deux dossiers sur trois : le troisième n'est pas rescanné
+    let (s, b) = app
+        .post("/api/sources/scan", json!({"uris": [uris[0], uris[2]]}), &r)
+        .await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    assert_eq!(b["scanning"].as_array().unwrap().len(), 2);
+    let scan = wait_scan(&app, &r).await;
+    common::assert_same_shape(&scan, &common::fixture("library/scan_status.json"), "$");
+    let (_, after) = app.get("/api/sources", &r).await;
+    assert_ne!(scanned_at(&after, &uris[0]), scanned_at(&before, &uris[0]));
+    assert_eq!(scanned_at(&after, &uris[1]), scanned_at(&before, &uris[1]));
+    assert_ne!(scanned_at(&after, &uris[2]), scanned_at(&before, &uris[2]));
+
+    // annuler sans scan en cours : rien à faire
+    assert_eq!(
+        app.delete("/api/library/scan", &r).await.0,
+        StatusCode::NO_CONTENT
+    );
+}
+
+/// Comme `Uri.file(...).toString()` côté Dart : espaces, parenthèses et
+/// accents encodés en `%XX`.
+fn encoded_file_uri(p: &std::path::Path) -> String {
+    let mut out = String::new();
+    for b in file_uri(p).bytes() {
+        if b.is_ascii_alphanumeric() || b"/:._-".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn dossier_avec_espaces_et_accents_adresse_encodee() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    let media = app.dir.path().join("Mes séries (2013) S01");
+    fs::create_dir_all(&media).unwrap();
+    fs::write(media.join("Nathan for You - S01E01.mkv"), b"ep1").unwrap();
+    fs::write(media.join("Nathan for You - S01E02.mkv"), b"ep2").unwrap();
+    let uri = encoded_file_uri(&media);
+    assert!(uri.contains("%20"), "{uri}");
+
+    let (s, src) = app.post("/api/sources", json!({"uri": uri}), &r).await;
+    assert_eq!(s, StatusCode::CREATED, "{src}");
+    let scan = wait_scan(&app, &r).await;
+    assert_eq!(scan["added"], 2, "{scan}");
+    let (_, list) = app.get("/api/sources", &r).await;
+    let source = &list["sources"][0];
+    assert_eq!(source["status"], "online", "{list}");
+    assert!(!source["uri"].as_str().unwrap().contains('%'), "{list}");
+
+    // Relancer le scan avec l'adresse encodée : le dossier est reconnu.
+    let (s, body) = app
+        .post("/api/sources/scan", json!({"uris": [uri]}), &r)
+        .await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{body}");
+    let scan = wait_scan(&app, &r).await;
+    assert_eq!(scan["unchanged"], 2, "{scan}");
 }

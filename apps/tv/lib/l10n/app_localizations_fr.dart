@@ -104,7 +104,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairingInstruction =>
-      'Scannez le QR code ou saisissez le code dans l’application.';
+      'Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.';
 
   @override
   String get newCode => 'Nouveau code';
@@ -651,6 +651,194 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get subtitlePreview => 'Aperçu des sous-titres';
+
+  @override
+  String get playShuffle => 'Lecture aléatoire';
+
+  @override
+  String get playNext => 'Lire ensuite';
+
+  @override
+  String get addToQueue => 'Ajouter à la file';
+
+  @override
+  String addTitleToQueue(String title) {
+    return 'Ajouter $title à la file';
+  }
+
+  @override
+  String playTitle(String title) {
+    return 'Lire $title';
+  }
+
+  @override
+  String get addedNext => 'Sera lu juste après.';
+
+  @override
+  String get addedToQueue => 'Ajouté à la file.';
+
+  @override
+  String get queueUpdateError => 'Impossible de modifier la file.';
+
+  @override
+  String get playStarted => 'Lecture lancée.';
+
+  @override
+  String get nothingToPlay => 'Rien à lire ici.';
+
+  @override
+  String get emptyContainer => 'Rien ici pour le moment.';
+
+  @override
+  String get sectionSeasons => 'Saisons';
+
+  @override
+  String get sectionEpisodes => 'Épisodes';
+
+  @override
+  String get sectionAlbums => 'Albums';
+
+  @override
+  String get sectionTracks => 'Morceaux';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Saison $number';
+  }
+
+  @override
+  String seasonSelected(String season) {
+    return '$season, choisie';
+  }
+
+  @override
+  String get specials => 'Épisodes spéciaux';
+
+  @override
+  String episodeNumber(int number) {
+    return 'Épisode $number';
+  }
+
+  @override
+  String trackNumber(int number) {
+    return 'Piste $number';
+  }
+
+  @override
+  String get kindSeason => 'Saison';
+
+  @override
+  String get kindEpisode => 'Épisode';
+
+  @override
+  String get kindArtist => 'Artiste';
+
+  @override
+  String get kindAlbum => 'Album';
+
+  @override
+  String get kindTrack => 'Morceau';
+
+  @override
+  String volumeLevel(int level) {
+    return 'Volume $level %';
+  }
+
+  @override
+  String get volumeMuted => 'Son coupé';
+
+  @override
+  String get playerClose => 'Quitter le lecteur';
+
+  @override
+  String get playerMinimize => 'Réduire le lecteur';
+
+  @override
+  String get playerExpand => 'Agrandir le lecteur';
+
+  @override
+  String miniBarLabel(String title) {
+    return 'En cours : $title';
+  }
+
+  @override
+  String get scanRunning => 'Scan de la médiathèque';
+
+  @override
+  String scanListing(int count) {
+    return 'Recherche des fichiers… $count trouvés';
+  }
+
+  @override
+  String scanProcessing(int done, int total) {
+    return 'Analyse : $done / $total';
+  }
+
+  @override
+  String scanProcessingSource(String source, int done, int total) {
+    return 'Analyse de $source : $done / $total';
+  }
+
+  @override
+  String get scanEnriching => 'Récupération des infos (affiches, résumés)…';
+
+  @override
+  String get scanDone => 'Scan terminé';
+
+  @override
+  String get scanCancelled => 'Scan annulé';
+
+  @override
+  String get scanNothingNew => 'rien de nouveau';
+
+  @override
+  String scanAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ajoutés',
+      one: '1 ajouté',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count mis à jour',
+      one: '1 mis à jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanMissing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count disparus',
+      one: '1 disparu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String scanErrors(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count erreurs',
+      one: '1 erreur',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playerAudioUnsupported(String codec) {
+    return 'Piste audio $codec non prise en charge : une autre piste la remplace.';
+  }
 
   @override
   String get extensionsTitle => 'Extensions';

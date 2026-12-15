@@ -10,7 +10,7 @@ use crate::degraded::TimeoutSource;
 use crate::local::{path_from_file_uri, LocalSource};
 use crate::smb::{resolve_smb, SmbSource};
 
-/// Délai maximal d'un listage (partage lent).
+/// Délai maximal sans aucune activité pendant un listage (partage figé).
 pub const LIST_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Ouvre une source. Les protocoles non pris en charge renvoient une erreur

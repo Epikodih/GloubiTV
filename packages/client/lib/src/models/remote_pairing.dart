@@ -4,8 +4,10 @@ const defaultServerPort = 7878;
 /// TV à laquelle la télécommande veut se connecter : son adresse sur le
 /// réseau local, lue dans le QR affiché par la TV ou saisie à la main.
 ///
-/// Le QR (voir `fixtures/tv/connect_response.json`) contient
-/// `mediacenter://pair?host=192.168.1.42&port=7878&sid=a3f9c2e1&code=482916`.
+/// Le QR (voir `fixtures/tv/connect_response.json`) est l'adresse de la
+/// télécommande web servie par le cœur :
+/// `http://192.168.1.42:7878/remote/?sid=a3f9c2e1&code=482916`. L'ancien
+/// format `mediacenter://pair?host=…&port=…&sid=…&code=…` reste accepté.
 /// Le code du QR remplace le code tapé : scanner suffit pour appairer. Sans
 /// code : l'utilisateur tape ensuite le code affiché sous le QR.
 class PairTarget {
@@ -30,19 +32,28 @@ class PairTarget {
   String get baseUrl => 'http://${host.contains(':') ? '[$host]' : host}:$port';
 
   /// Texte affiché à l'utilisateur, ex. `192.168.1.42:7878`.
-  String get label =>
-      port == defaultServerPort ? host : '$host:$port';
+  String get label => port == defaultServerPort ? host : '$host:$port';
 
   /// Lit le contenu d'un QR d'appairage. `null` si ce n'est pas un QR de TV.
   static PairTarget? fromQr(String payload) {
     final uri = Uri.tryParse(payload.trim());
-    if (uri == null || uri.scheme != 'mediacenter' || uri.host != 'pair') {
+    if (uri == null) return null;
+    final String? host;
+    final int? port;
+    if (uri.scheme == 'mediacenter' && uri.host == 'pair') {
+      host = uri.queryParameters['host'];
+      final portText = uri.queryParameters['port'];
+      port = portText == null ? defaultServerPort : int.tryParse(portText);
+    } else if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+        (uri.path == '/remote' || uri.path == '/remote/') &&
+        uri.queryParameters.containsKey('sid')) {
+      // Lien de la télécommande web (QR actuel).
+      host = uri.host;
+      port = uri.hasPort ? uri.port : defaultServerPort;
+    } else {
       return null;
     }
-    final host = uri.queryParameters['host'];
     if (host == null || !_validHost(host)) return null;
-    final portText = uri.queryParameters['port'];
-    final port = portText == null ? defaultServerPort : int.tryParse(portText);
     if (port == null || port <= 0 || port > 65535) return null;
     final sid = uri.queryParameters['sid'];
     final code = uri.queryParameters['code'];
@@ -60,7 +71,8 @@ class PairTarget {
   static PairTarget? parse(String input) {
     final text = input.trim();
     if (text.isEmpty) return null;
-    if (text.startsWith('mediacenter://')) return fromQr(text);
+    final qr = fromQr(text);
+    if (qr != null) return qr;
     final withScheme = text.contains('://') ? text : 'http://$text';
     final uri = Uri.tryParse(withScheme);
     if (uri == null ||
@@ -262,8 +274,8 @@ class ProfileList {
   factory ProfileList.fromJson(Map<String, dynamic> json) {
     final guest = json['guest'];
     return ProfileList(
-      guestAvailable:
-          guest is Map<String, dynamic> && (guest['available'] as bool? ?? false),
+      guestAvailable: guest is Map<String, dynamic> &&
+          (guest['available'] as bool? ?? false),
       canCreate: json['can_create'] as bool? ?? false,
       profiles: [
         for (final p in (json['profiles'] as List? ?? const []))

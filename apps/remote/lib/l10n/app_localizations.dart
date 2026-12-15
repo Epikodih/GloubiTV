@@ -541,6 +541,534 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Effacer'**
   String get pinPadErase;
+
+  /// No description provided for @tabRemote.
+  ///
+  /// In fr, this message translates to:
+  /// **'Télécommande'**
+  String get tabRemote;
+
+  /// No description provided for @tabLibrary.
+  ///
+  /// In fr, this message translates to:
+  /// **'Médiathèque'**
+  String get tabLibrary;
+
+  /// No description provided for @tabHome.
+  ///
+  /// In fr, this message translates to:
+  /// **'Accueil'**
+  String get tabHome;
+
+  /// No description provided for @tabMovies.
+  ///
+  /// In fr, this message translates to:
+  /// **'Films'**
+  String get tabMovies;
+
+  /// No description provided for @tabSeries.
+  ///
+  /// In fr, this message translates to:
+  /// **'Séries'**
+  String get tabSeries;
+
+  /// No description provided for @tabMusic.
+  ///
+  /// In fr, this message translates to:
+  /// **'Musique'**
+  String get tabMusic;
+
+  /// No description provided for @tabPodcasts.
+  ///
+  /// In fr, this message translates to:
+  /// **'Podcasts'**
+  String get tabPodcasts;
+
+  /// No description provided for @libraryNeedsProfile.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisis un profil sur la TV pour parcourir la médiathèque.'**
+  String get libraryNeedsProfile;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rechercher un titre'**
+  String get searchHint;
+
+  /// No description provided for @searchLabel.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rechercher dans la médiathèque'**
+  String get searchLabel;
+
+  /// No description provided for @searchClear.
+  ///
+  /// In fr, this message translates to:
+  /// **'Effacer la recherche'**
+  String get searchClear;
+
+  /// No description provided for @noResults.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucun résultat.'**
+  String get noResults;
+
+  /// No description provided for @emptyCategory.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien ici pour le moment.'**
+  String get emptyCategory;
+
+  /// No description provided for @noMediaYet.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien à reprendre ni de nouveauté pour le moment.'**
+  String get noMediaYet;
+
+  /// No description provided for @libraryLoadError.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de charger la médiathèque.'**
+  String get libraryLoadError;
+
+  /// No description provided for @homeResume.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre la lecture'**
+  String get homeResume;
+
+  /// No description provided for @homeRecent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Derniers ajouts'**
+  String get homeRecent;
+
+  /// No description provided for @emptyContainer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce média est vide.'**
+  String get emptyContainer;
+
+  /// No description provided for @sectionSeasons.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saisons'**
+  String get sectionSeasons;
+
+  /// No description provided for @sectionEpisodes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisodes'**
+  String get sectionEpisodes;
+
+  /// No description provided for @sectionArtists.
+  ///
+  /// In fr, this message translates to:
+  /// **'Artistes'**
+  String get sectionArtists;
+
+  /// No description provided for @sectionAlbums.
+  ///
+  /// In fr, this message translates to:
+  /// **'Albums'**
+  String get sectionAlbums;
+
+  /// No description provided for @sectionTracks.
+  ///
+  /// In fr, this message translates to:
+  /// **'Morceaux'**
+  String get sectionTracks;
+
+  /// No description provided for @kindMovie.
+  ///
+  /// In fr, this message translates to:
+  /// **'Film'**
+  String get kindMovie;
+
+  /// No description provided for @kindSeries.
+  ///
+  /// In fr, this message translates to:
+  /// **'Série'**
+  String get kindSeries;
+
+  /// No description provided for @kindSeason.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saison'**
+  String get kindSeason;
+
+  /// No description provided for @kindEpisode.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisode'**
+  String get kindEpisode;
+
+  /// No description provided for @kindArtist.
+  ///
+  /// In fr, this message translates to:
+  /// **'Artiste'**
+  String get kindArtist;
+
+  /// No description provided for @kindAlbum.
+  ///
+  /// In fr, this message translates to:
+  /// **'Album'**
+  String get kindAlbum;
+
+  /// No description provided for @kindTrack.
+  ///
+  /// In fr, this message translates to:
+  /// **'Morceau'**
+  String get kindTrack;
+
+  /// No description provided for @kindPodcast.
+  ///
+  /// In fr, this message translates to:
+  /// **'Podcast'**
+  String get kindPodcast;
+
+  /// No description provided for @kindPodcastEpisode.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisode de podcast'**
+  String get kindPodcastEpisode;
+
+  /// No description provided for @seasonNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saison {number}'**
+  String seasonNumber(int number);
+
+  /// No description provided for @episodeNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épisode {number}'**
+  String episodeNumber(int number);
+
+  /// No description provided for @trackNumber.
+  ///
+  /// In fr, this message translates to:
+  /// **'Piste {number}'**
+  String trackNumber(int number);
+
+  /// No description provided for @durationMinutes.
+  ///
+  /// In fr, this message translates to:
+  /// **'{minutes} min'**
+  String durationMinutes(int minutes);
+
+  /// No description provided for @durationHours.
+  ///
+  /// In fr, this message translates to:
+  /// **'{hours} h {minutes}'**
+  String durationHours(int hours, int minutes);
+
+  /// No description provided for @unavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Indisponible'**
+  String get unavailable;
+
+  /// No description provided for @fileMissing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le fichier a disparu : lecture impossible.'**
+  String get fileMissing;
+
+  /// No description provided for @allAges.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tous publics'**
+  String get allAges;
+
+  /// No description provided for @ageRating.
+  ///
+  /// In fr, this message translates to:
+  /// **'{age} ans et plus'**
+  String ageRating(int age);
+
+  /// No description provided for @play.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lecture'**
+  String get play;
+
+  /// No description provided for @pause.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pause'**
+  String get pause;
+
+  /// No description provided for @playOnTv.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire sur la TV'**
+  String get playOnTv;
+
+  /// No description provided for @playTitleOnTv.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire {title} sur la TV'**
+  String playTitleOnTv(String title);
+
+  /// No description provided for @resumeAt.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre à {time}'**
+  String resumeAt(String time);
+
+  /// No description provided for @restart.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recommencer'**
+  String get restart;
+
+  /// No description provided for @playShuffle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lecture aléatoire'**
+  String get playShuffle;
+
+  /// No description provided for @playNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire ensuite'**
+  String get playNext;
+
+  /// No description provided for @addToQueue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter à la file'**
+  String get addToQueue;
+
+  /// No description provided for @playingOnTv.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lecture lancée sur la TV.'**
+  String get playingOnTv;
+
+  /// No description provided for @addedNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sera lu juste après.'**
+  String get addedNext;
+
+  /// No description provided for @addedToQueue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouté à la file.'**
+  String get addedToQueue;
+
+  /// No description provided for @nothingToPlay.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien à lire ici.'**
+  String get nothingToPlay;
+
+  /// No description provided for @playRequestError.
+  ///
+  /// In fr, this message translates to:
+  /// **'La TV n\'a pas pu lancer la lecture.'**
+  String get playRequestError;
+
+  /// No description provided for @nowPlaying.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours'**
+  String get nowPlaying;
+
+  /// No description provided for @nothingPlaying.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien en cours de lecture.'**
+  String get nothingPlaying;
+
+  /// No description provided for @playerMinimize.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire le lecteur'**
+  String get playerMinimize;
+
+  /// No description provided for @playerReconnecting.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reconnexion…'**
+  String get playerReconnecting;
+
+  /// No description provided for @miniPlayerSemantics.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours : {title}, {position} sur {duration}. Ouvrir le lecteur'**
+  String miniPlayerSemantics(String title, String position, String duration);
+
+  /// No description provided for @spokenTime.
+  ///
+  /// In fr, this message translates to:
+  /// **'{minutes} min {seconds} s'**
+  String spokenTime(int minutes, int seconds);
+
+  /// No description provided for @positionSemantics.
+  ///
+  /// In fr, this message translates to:
+  /// **'{position} sur {duration}'**
+  String positionSemantics(String position, String duration);
+
+  /// No description provided for @previous.
+  ///
+  /// In fr, this message translates to:
+  /// **'Précédent'**
+  String get previous;
+
+  /// No description provided for @next.
+  ///
+  /// In fr, this message translates to:
+  /// **'Suivant'**
+  String get next;
+
+  /// No description provided for @seekBack.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reculer de {seconds} secondes'**
+  String seekBack(int seconds);
+
+  /// No description provided for @seekForward.
+  ///
+  /// In fr, this message translates to:
+  /// **'Avancer de {seconds} secondes'**
+  String seekForward(int seconds);
+
+  /// No description provided for @mute.
+  ///
+  /// In fr, this message translates to:
+  /// **'Couper le son'**
+  String get mute;
+
+  /// No description provided for @unmute.
+  ///
+  /// In fr, this message translates to:
+  /// **'Remettre le son'**
+  String get unmute;
+
+  /// No description provided for @volumeSemantics.
+  ///
+  /// In fr, this message translates to:
+  /// **'Volume {level} %'**
+  String volumeSemantics(int level);
+
+  /// No description provided for @shuffleOn.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aléatoire activé'**
+  String get shuffleOn;
+
+  /// No description provided for @shuffleOff.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aléatoire désactivé'**
+  String get shuffleOff;
+
+  /// No description provided for @repeatOff.
+  ///
+  /// In fr, this message translates to:
+  /// **'Répétition désactivée'**
+  String get repeatOff;
+
+  /// No description provided for @repeatAll.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout répéter'**
+  String get repeatAll;
+
+  /// No description provided for @repeatOne.
+  ///
+  /// In fr, this message translates to:
+  /// **'Répéter ce morceau'**
+  String get repeatOne;
+
+  /// No description provided for @audioTrack.
+  ///
+  /// In fr, this message translates to:
+  /// **'Piste audio'**
+  String get audioTrack;
+
+  /// No description provided for @subtitles.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sous-titres'**
+  String get subtitles;
+
+  /// No description provided for @subtitlesOff.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sans sous-titres'**
+  String get subtitlesOff;
+
+  /// No description provided for @queueTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'File d\'attente'**
+  String get queueTitle;
+
+  /// No description provided for @queueEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'La file est vide.'**
+  String get queueEmpty;
+
+  /// No description provided for @queueClear.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout vider'**
+  String get queueClear;
+
+  /// No description provided for @queueCurrent.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours'**
+  String get queueCurrent;
+
+  /// No description provided for @queueRemove.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer {title} de la file'**
+  String queueRemove(String title);
+
+  /// No description provided for @queueWaiting.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{File d\'attente · 1 élément} other{File d\'attente · {count} éléments}}'**
+  String queueWaiting(int count);
+
+  /// No description provided for @queuePlayInOrder.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire dans l\'ordre'**
+  String get queuePlayInOrder;
+
+  /// No description provided for @playerTvToggle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire ou agrandir le lecteur sur la TV'**
+  String get playerTvToggle;
+
+  /// No description provided for @tabFavorites.
+  ///
+  /// In fr, this message translates to:
+  /// **'Favoris'**
+  String get tabFavorites;
+
+  /// No description provided for @tabWatchlist.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ma liste'**
+  String get tabWatchlist;
+
+  /// No description provided for @moreOptionsFor.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus d\'options pour {title}'**
+  String moreOptionsFor(String title);
 }
 
 class _AppLocalizationsDelegate

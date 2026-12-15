@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use epikodi_domain::ports::{FileSource, SourceError};
+use epikodi_domain::ports::{FileSource, ListControl, Listing, SourceError};
 use epikodi_domain::source::{AudioTags, Credentials, FileEntry};
 
 use crate::local::LocalSource;
@@ -111,12 +111,12 @@ impl SmbSource {
 }
 
 impl FileSource for SmbSource {
-    fn list(&self) -> Result<Vec<FileEntry>, SourceError> {
-        self.local()?.list()
+    fn list(&self, ctl: &ListControl) -> Result<Listing, SourceError> {
+        self.local()?.list(ctl)
     }
 
-    fn list_dir(&self, dir_uri: &str) -> Result<Vec<FileEntry>, SourceError> {
-        self.local()?.list_dir(dir_uri)
+    fn list_dir(&self, dir_uri: &str, ctl: &ListControl) -> Result<Listing, SourceError> {
+        self.local()?.list_dir(dir_uri, ctl)
     }
 
     fn audio_tags(&self, entry: &FileEntry) -> Option<AudioTags> {
@@ -157,7 +157,7 @@ mod tests {
         std::fs::write(d.path().join("nas/films/Sintel.mkv"), b"x").unwrap();
         std::env::set_var(MOUNT_ROOT_ENV, d.path());
         let src = SmbSource::open("smb://nas/films", None).unwrap();
-        let files = src.list().unwrap();
+        let files = src.list(&ListControl::default()).unwrap().files;
         assert_eq!(files.len(), 1);
         assert_eq!(
             files[0].uri, "smb://nas/films/Sintel.mkv",
@@ -165,7 +165,7 @@ mod tests {
         );
         assert!(SmbSource::open("smb://nas/absent", None)
             .unwrap()
-            .list()
+            .list(&ListControl::default())
             .is_err());
     }
 }

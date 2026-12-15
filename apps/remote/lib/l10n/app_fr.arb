@@ -153,5 +153,140 @@
   "@pinPadProgress": {
     "placeholders": { "count": { "type": "int" }, "total": { "type": "int" } }
   },
-  "pinPadErase": "Effacer"
+  "pinPadErase": "Effacer",
+  "tabRemote": "Télécommande",
+  "tabLibrary": "Médiathèque",
+  "tabHome": "Accueil",
+  "tabMovies": "Films",
+  "tabSeries": "Séries",
+  "tabMusic": "Musique",
+  "tabPodcasts": "Podcasts",
+  "libraryNeedsProfile": "Choisis un profil sur la TV pour parcourir la médiathèque.",
+  "searchHint": "Rechercher un titre",
+  "searchLabel": "Rechercher dans la médiathèque",
+  "searchClear": "Effacer la recherche",
+  "noResults": "Aucun résultat.",
+  "emptyCategory": "Rien ici pour le moment.",
+  "noMediaYet": "Rien à reprendre ni de nouveauté pour le moment.",
+  "libraryLoadError": "Impossible de charger la médiathèque.",
+  "homeResume": "Reprendre la lecture",
+  "homeRecent": "Derniers ajouts",
+  "emptyContainer": "Ce média est vide.",
+  "sectionSeasons": "Saisons",
+  "sectionEpisodes": "Épisodes",
+  "sectionArtists": "Artistes",
+  "sectionAlbums": "Albums",
+  "sectionTracks": "Morceaux",
+  "kindMovie": "Film",
+  "kindSeries": "Série",
+  "kindSeason": "Saison",
+  "kindEpisode": "Épisode",
+  "kindArtist": "Artiste",
+  "kindAlbum": "Album",
+  "kindTrack": "Morceau",
+  "kindPodcast": "Podcast",
+  "kindPodcastEpisode": "Épisode de podcast",
+  "seasonNumber": "Saison {number}",
+  "@seasonNumber": {
+    "placeholders": { "number": { "type": "int" } }
+  },
+  "episodeNumber": "Épisode {number}",
+  "@episodeNumber": {
+    "placeholders": { "number": { "type": "int" } }
+  },
+  "trackNumber": "Piste {number}",
+  "@trackNumber": {
+    "placeholders": { "number": { "type": "int" } }
+  },
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "placeholders": { "minutes": { "type": "int" } }
+  },
+  "durationHours": "{hours} h {minutes}",
+  "@durationHours": {
+    "placeholders": { "hours": { "type": "int" }, "minutes": { "type": "int" } }
+  },
+  "unavailable": "Indisponible",
+  "fileMissing": "Le fichier a disparu : lecture impossible.",
+  "allAges": "Tous publics",
+  "ageRating": "{age} ans et plus",
+  "@ageRating": {
+    "placeholders": { "age": { "type": "int" } }
+  },
+  "play": "Lecture",
+  "pause": "Pause",
+  "playOnTv": "Lire sur la TV",
+  "playTitleOnTv": "Lire {title} sur la TV",
+  "@playTitleOnTv": {
+    "placeholders": { "title": { "type": "String" } }
+  },
+  "resumeAt": "Reprendre à {time}",
+  "@resumeAt": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "restart": "Recommencer",
+  "playShuffle": "Lecture aléatoire",
+  "playNext": "Lire ensuite",
+  "addToQueue": "Ajouter à la file",
+  "playingOnTv": "Lecture lancée sur la TV.",
+  "addedNext": "Sera lu juste après.",
+  "addedToQueue": "Ajouté à la file.",
+  "nothingToPlay": "Rien à lire ici.",
+  "playRequestError": "La TV n'a pas pu lancer la lecture.",
+  "nowPlaying": "En cours",
+  "nothingPlaying": "Rien en cours de lecture.",
+  "playerMinimize": "Réduire le lecteur",
+  "playerReconnecting": "Reconnexion…",
+  "miniPlayerSemantics": "En cours : {title}, {position} sur {duration}. Ouvrir le lecteur",
+  "@miniPlayerSemantics": {
+    "placeholders": { "title": { "type": "String" }, "position": { "type": "String" }, "duration": { "type": "String" } }
+  },
+  "spokenTime": "{minutes} min {seconds} s",
+  "@spokenTime": {
+    "placeholders": { "minutes": { "type": "int" }, "seconds": { "type": "int" } }
+  },
+  "positionSemantics": "{position} sur {duration}",
+  "@positionSemantics": {
+    "placeholders": { "position": { "type": "String" }, "duration": { "type": "String" } }
+  },
+  "previous": "Précédent",
+  "next": "Suivant",
+  "seekBack": "Reculer de {seconds} secondes",
+  "@seekBack": {
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "seekForward": "Avancer de {seconds} secondes",
+  "@seekForward": {
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "mute": "Couper le son",
+  "unmute": "Remettre le son",
+  "volumeSemantics": "Volume {level} %",
+  "@volumeSemantics": {
+    "placeholders": { "level": { "type": "int" } }
+  },
+  "shuffleOn": "Aléatoire activé",
+  "shuffleOff": "Aléatoire désactivé",
+  "repeatOff": "Répétition désactivée",
+  "repeatAll": "Tout répéter",
+  "repeatOne": "Répéter ce morceau",
+  "audioTrack": "Piste audio",
+  "subtitles": "Sous-titres",
+  "subtitlesOff": "Sans sous-titres",
+  "queueTitle": "File d'attente",
+  "queueEmpty": "La file est vide.",
+  "queueClear": "Tout vider",
+  "queueCurrent": "En cours",
+  "queueRemove": "Retirer {title} de la file",
+  "@queueRemove": {
+    "placeholders": { "title": { "type": "String" } }
+  },
+  "queueWaiting": "{count, plural, =1{File d'attente · 1 élément} other{File d'attente · {count} éléments}}",
+  "@queueWaiting": {"placeholders": {"count": {"type": "int"}}},
+  "queuePlayInOrder": "Lire dans l'ordre",
+  "playerTvToggle": "Réduire ou agrandir le lecteur sur la TV",
+  "tabFavorites": "Favoris",
+  "tabWatchlist": "Ma liste",
+  "moreOptionsFor": "Plus d'options pour {title}",
+  "@moreOptionsFor": {"placeholders": {"title": {"type": "String"}}}
 }

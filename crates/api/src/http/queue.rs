@@ -21,8 +21,16 @@ use crate::views;
 
 pub fn build_view(s: &Store, state: &AppState, vis: Visibility) -> ApiResult<QueueView> {
     let current = s.app_state()?.current_queue_item_id;
+    let queue = s.queue()?;
+    // Affichée dans l'ordre où elle sera lue : en aléatoire, l'ordre tiré
+    // (le même que « suivant »), pas l'ordre d'ajout.
+    let ids: Vec<Id> = queue.iter().map(|i| i.id).collect();
+    let order = crate::http::player::play_order(state, &ids, current);
+    let rank = |id: Id| order.iter().position(|o| *o == id).unwrap_or(usize::MAX);
+    let mut queue = queue;
+    queue.sort_by_key(|i| rank(i.id));
     let mut items = Vec::new();
-    for it in s.queue()? {
+    for it in queue {
         if let Some(m) = s.get_visible_media(it.media_id, vis)? {
             items.push(QueueEntry {
                 id: it.id,
@@ -95,7 +103,22 @@ pub async fn add(
                     ));
                 }
                 let current = s.app_state()?.current_queue_item_id;
-                s.enqueue(&ids, req.mode, current)?;
+                let added = s.enqueue(&ids, req.mode, current)?;
+                // Aléatoire : « lire ensuite » passe vraiment juste après
+                // l'élément en cours dans l'ordre tiré ; « ajouter » va à la
+                // fin.
+                if req.mode == QueueMode::Next {
+                    let mut p = lock(&st.player);
+                    if p.state.shuffle && !p.shuffle_order.is_empty() {
+                        let at = current
+                            .and_then(|c| p.shuffle_order.iter().position(|o| *o == c))
+                            .map_or(0, |i| i + 1);
+                        let new: Vec<Id> = added.iter().map(|i| i.id).collect();
+                        p.shuffle_order.retain(|o| !new.contains(o));
+                        let at = at.min(p.shuffle_order.len());
+                        p.shuffle_order.splice(at..at, new);
+                    }
+                }
                 if req.mode == QueueMode::Replace {
                     s.set_current_queue_item(None)?;
                 }
