@@ -117,16 +117,15 @@ pub async fn get(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Theme>> {
     let dir = theme_dir(&state, &id).ok_or_else(not_found)?;
+    // Thème absent : 404, quelle que soit la langue du message d'erreur du
+    // système (« No such file » sous Linux, autre texte sous Windows).
+    if !dir.join("theme.json").is_file() {
+        return Err(not_found());
+    }
     let theme = tokio::task::spawn_blocking(move || load_theme(&dir, &id))
         .await
         .map_err(ApiError::internal)?
-        .map_err(|e| {
-            if e.contains("No such file") || e.contains("introuvable") {
-                not_found()
-            } else {
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "theme_invalid", e)
-            }
-        })?;
+        .map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "theme_invalid", e))?;
     Ok(Json(theme))
 }
 
