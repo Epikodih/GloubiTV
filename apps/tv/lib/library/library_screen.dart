@@ -368,7 +368,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     return Scaffold(
       body: BrandBackground(
+        // La barre de musique flotte au-dessus des cartes, qui passent
+        // dessous (pas de bande vide qui les coupe).
         child: TvSafeArea(
+          extendBehindBottomBar: true,
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.lg,

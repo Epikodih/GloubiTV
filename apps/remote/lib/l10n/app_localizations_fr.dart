@@ -576,4 +576,297 @@ class AppLocalizationsFr extends AppLocalizations {
   String moreOptionsFor(String title) {
     return 'Plus d\'options pour $title';
   }
+
+  @override
+  String get themeMenu => 'Thème';
+
+  @override
+  String get extensionsMenu => 'Extensions';
+
+  @override
+  String get themeTitle => 'Thème';
+
+  @override
+  String get themeHint =>
+      'Le même thème sur la TV et le téléphone. Il reste attaché à votre profil.';
+
+  @override
+  String get themeCurrent => 'Thème actuel';
+
+  @override
+  String themeApplied(String name) {
+    return 'Thème « $name » appliqué.';
+  }
+
+  @override
+  String get themeLoadError => 'Impossible de charger les thèmes.';
+
+  @override
+  String get themeChangeError => 'Impossible de changer de thème.';
+
+  @override
+  String themeChoose(String name) {
+    return 'Choisir le thème $name';
+  }
+
+  @override
+  String get extensionsTitle => 'Extensions';
+
+  @override
+  String get extensionsHint =>
+      'Installer, activer et régler les extensions, sans redémarrer.';
+
+  @override
+  String get extensionsLoadError => 'Impossible de charger les extensions.';
+
+  @override
+  String get extensionsAdminOnly =>
+      'Seul un compte adulte peut gérer les extensions.';
+
+  @override
+  String get installedExtensions => 'Installées';
+
+  @override
+  String get noExtensionInstalled => 'Aucune extension installée.';
+
+  @override
+  String get extensionCatalog => 'Catalogue';
+
+  @override
+  String get catalogEmpty => 'Tout le catalogue est déjà installé.';
+
+  @override
+  String get install => 'Installer';
+
+  @override
+  String get uninstall => 'Désinstaller';
+
+  @override
+  String get update => 'Mettre à jour';
+
+  @override
+  String get extensionSettings => 'Réglages';
+
+  @override
+  String extensionEnabledSwitch(String name) {
+    return 'Activer $name';
+  }
+
+  @override
+  String get statusRunning => 'Active';
+
+  @override
+  String get statusCrashed => 'Arrêtée (erreur)';
+
+  @override
+  String get statusDisabled => 'Désactivée';
+
+  @override
+  String get statusStopped => 'Arrêtée';
+
+  @override
+  String updateAvailable(String version) {
+    return 'Version $version disponible';
+  }
+
+  @override
+  String extensionInstalled(String name) {
+    return '« $name » est installée et démarrée.';
+  }
+
+  @override
+  String extensionUpdated(String name, String version) {
+    return '« $name » est passée en version $version.';
+  }
+
+  @override
+  String extensionEnabled(String name) {
+    return '« $name » est activée.';
+  }
+
+  @override
+  String extensionDisabled(String name) {
+    return '« $name » est désactivée.';
+  }
+
+  @override
+  String extensionUninstalled(String name) {
+    return '« $name » est désinstallée.';
+  }
+
+  @override
+  String uninstallConfirm(String name) {
+    return 'Désinstaller « $name » ? Ses réglages et ses données seront effacés.';
+  }
+
+  @override
+  String permissionsTitle(String name) {
+    return '« $name » demande :';
+  }
+
+  @override
+  String networkDomains(String domains) {
+    return 'Uniquement : $domains';
+  }
+
+  @override
+  String get permissionsNone => 'Aucune permission.';
+
+  @override
+  String get permissionsFootnote =>
+      'Tout ce qui n\'est pas listé ici lui sera refusé. Vous pourrez la désactiver ou la désinstaller à tout moment.';
+
+  @override
+  String get accept => 'Accepter';
+
+  @override
+  String get refuse => 'Refuser';
+
+  @override
+  String settingsOf(String name) {
+    return 'Réglages de « $name »';
+  }
+
+  @override
+  String get settingsSaved => 'Réglages enregistrés.';
+
+  @override
+  String settingNumberInvalid(String label) {
+    return '« $label » doit être un nombre.';
+  }
+
+  @override
+  String get secretKept => 'Laissez vide pour garder la valeur actuelle.';
+
+  @override
+  String get homeContinue => 'Reprendre';
+
+  @override
+  String get seeAll => 'Tout voir';
+
+  @override
+  String mediaCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count médias',
+      one: '1 média',
+      zero: 'Aucun média',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tabOnline => 'En ligne';
+
+  @override
+  String get onlineNoSources =>
+      'Aucune source en ligne. Un compte adulte peut en installer une (Internet Archive…) depuis le menu du profil, Extensions.';
+
+  @override
+  String get onlineEmpty => 'Rien ici.';
+
+  @override
+  String get onlineLoadMore => 'Voir plus';
+
+  @override
+  String get onlineUp => 'Dossier précédent';
+
+  @override
+  String get onlineOfflineCopy => 'Copie hors ligne';
+
+  @override
+  String get onlineClose => 'Fermer';
+
+  @override
+  String get settingHelpLink => 'Obtenir une clé';
+
+  @override
+  String extraFrom(String provider) {
+    return 'Selon $provider';
+  }
+
+  @override
+  String get extraAwards => 'Récompenses';
+
+  @override
+  String get extraBoxOffice => 'Box-office';
+
+  @override
+  String get extraCertification => 'Classification';
+
+  @override
+  String get queueHistory => 'Historique';
+
+  @override
+  String get queueUpNext => 'À suivre';
+
+  @override
+  String get playChoiceTitle => 'Des morceaux attendent dans la file';
+
+  @override
+  String playChoiceBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count éléments attendent après le morceau en cours.',
+      one: '1 élément attend après le morceau en cours.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get playChoiceNow => 'Lire maintenant (vide la file)';
+
+  @override
+  String get playChoiceNext => 'Lire ensuite';
+
+  @override
+  String get playChoiceLast => 'Ajouter à la fin de la file';
+
+  @override
+  String get playChoiceCancel => 'Annuler';
+
+  @override
+  String extraOscars(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Oscars',
+      one: '1 Oscar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraOscarNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nominations aux Oscars',
+      one: '1 nomination aux Oscars',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraWins(int count) {
+    return '$count prix';
+  }
+
+  @override
+  String extraNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nominations',
+      one: '1 nomination',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraBoxOfficeUs(String amount) {
+    return '$amount M\$ (États-Unis)';
+  }
 }

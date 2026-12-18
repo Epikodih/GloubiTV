@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:design_system/design_system.dart';
 import 'package:epikodi_client/epikodi_client.dart' show ApiException;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
 import '../player/server_player.dart';
 import '../player/time_format.dart';
 import '../widgets/focus_hint.dart';
+import 'extra_format.dart';
 import 'library_section.dart';
 import 'media_card.dart';
 import 'session_lists.dart';
@@ -32,7 +36,8 @@ Future<bool> showMediaDetails(
     context: context,
     barrierDismissible: true,
     barrierLabel: l10n.close,
-    barrierColor: Colors.black.withValues(alpha: 0.7),
+    // Assombrit l'écran derrière, sans le cacher.
+    barrierColor: Colors.black.withValues(alpha: 0.45),
     transitionDuration:
         reduced ? Duration.zero : const Duration(milliseconds: 260),
     pageBuilder: (_, __, ___) => MediaDetailsDialog(
@@ -99,6 +104,22 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
 
   /// Fiche complète reçue (sinon : on ne connaît pas encore les listes).
   bool _loaded = false;
+
+  /// « Lire la suite » : le résumé complet s'affiche en bas de la fiche,
+  /// sur toute la largeur (sous les infos des extensions), et prend le
+  /// focus pour qu'on le voie.
+  bool _fullOverview = false;
+  final _fullOverviewFocus = FocusNode(debugLabel: 'details-overview-full');
+
+  void _toggleOverview() {
+    setState(() => _fullOverview = !_fullOverview);
+    if (_fullOverview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fullOverviewFocus.requestFocus();
+      });
+    }
+  }
+
   bool _changed = false;
 
   /// Un ajout / retrait en cours (boutons désactivés pendant l'envoi).
@@ -139,6 +160,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
 
   @override
   void dispose() {
+    _fullOverviewFocus.dispose();
     _playerClosed?.removeListener(_load);
     super.dispose();
   }
@@ -279,6 +301,37 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     return base * factor;
   }
 
+  /// Hauteur du texte à côté de l'affiche avec un résumé sur trois lignes
+  /// (mesurée avec les polices du thème, comme [ExtraInfo.heightOf]).
+  double _detailsHeight(BuildContext context, String title, String? overview,
+      {required bool genres, required double width}) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = Theme.of(context).textTheme.bodyMedium ??
+        DefaultTextStyle.of(context).style;
+    double measure(String text, TextStyle style, int lines) {
+      final p = TextPainter(
+        text: TextSpan(text: text, style: base.merge(style)),
+        textScaler: scaler,
+        textDirection: TextDirection.ltr,
+        maxLines: lines,
+      )..layout(maxWidth: math.max(width, 1));
+      final h = p.height;
+      p.dispose();
+      return h;
+    }
+
+    final label = measure('Ag', AppText.label, 1);
+    var h = measure(title, AppText.headline, 2) + scaler.scale(8); // + croix
+    h += AppSpacing.sm + math.max(label + 4, scaler.scale(26)); // infos
+    if (genres) h += AppSpacing.sm + label + AppSpacing.xs; // genres
+    h += AppSpacing.md +
+        measure(overview?.isNotEmpty == true ? overview! : 'Ag',
+            AppText.label.copyWith(height: 1.4), 3);
+    h += 4 + label + 8 + scaler.scale(4); // « Lire la suite »
+    h += AppSpacing.sm + actionHeight(context); // boutons
+    return h + AppSpacing.sm;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -287,7 +340,15 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     final m = _media;
     final family = MediaFamily.of(m['kind']);
     final missing = m['status'] == 'missing';
-    final overview = m['overview'] as String?;
+    // Pas de résumé à nous : celui d'une extension (OMDb…), s'il y en a un.
+    final own = m['overview'] as String?;
+    final overview = own?.isNotEmpty == true
+        ? own
+        : _extra
+            .map((e) => e['overview'])
+            .whereType<String>()
+            .where((o) => o.trim().isNotEmpty)
+            .firstOrNull;
     final genres = [for (final g in (m['genres'] as List? ?? const [])) '$g'];
     final resumeAt = missing ? null : _resumeAt;
 
@@ -302,10 +363,37 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       for (final e in _extra)
         if (e['error'] == null && ExtraInfo.hasContent(e)) e,
     ];
-    final extrasHeight =
-        extras.isEmpty ? 0.0 : extras.length * scaler.scale(250);
-    final poster = _posterSize(context, family,
-        size.height - 2 * outer - 2 * inner - 4 - extrasHeight);
+    // Hauteur réelle du bandeau (polices du thème comprises) : l'affiche
+    // rapetisse d'autant. Écran bas : les notes seules, puis rien, pour
+    // que titre et boutons gardent leur place.
+    // Barre de musique en bas (MediaQuery.padding) : la fiche s'arrête
+    // au-dessus d'elle.
+    final bar = MediaQuery.paddingOf(context).bottom;
+    final room = size.height - bar - 2 * outer - 2 * inner - 4;
+    // Le texte à côté de l'affiche doit montrer titre, infos, genres, trois
+    // lignes de résumé + « Lire la suite », et les boutons ; sinon le
+    // résumé est caché sous le pli.
+    final textWidth = width -
+        2 * inner -
+        4 -
+        _posterSize(context, family, room).width -
+        AppSpacing.xl;
+    final textRow = _detailsHeight(context, '${m['title']}', overview,
+        genres: genres.isNotEmpty, width: textWidth);
+    final smallRow = scaler.scale(200);
+    double extrasOf() => extras.fold(
+        0.0,
+        (h, e) =>
+            h + AppSpacing.md + 2 * _extraPad + ExtraInfo.heightOf(context, e));
+    // Le texte n'est jamais serré : s'il manque de la place, la fiche
+    // défile (le bandeau se prend au focus, la télécommande y descend).
+    final minRow = math.min(math.max(smallRow, textRow), room);
+    final extrasHeight = extrasOf();
+    final poster =
+        _posterSize(context, family, math.max(room - extrasHeight, minRow));
+    // L'affiche peut être plus basse que le texte : la rangée prend la
+    // hauteur du texte (dans la place qui reste).
+    final rowHeight = math.min(math.max(poster.height, minRow), room);
 
     final facts = <Widget>[
       if (family != null) _Fact(icon: family.icon, text: family.label(l10n)),
@@ -378,15 +466,23 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
               width: 32,
               child: CircularProgressIndicator(strokeWidth: 3),
             )
+          else if (overview?.isNotEmpty == true)
+            // Trois lignes, puis « Lire la suite » (au focus, OK).
+            ExpandableText(
+              overview!,
+              textKey: const ValueKey('details-overview'),
+              style: AppText.label.copyWith(color: AppColors.text, height: 1.4),
+              moreLabel: l10n.readMore,
+              lessLabel: l10n.readLess,
+              open: _fullOverview,
+              onToggle: _toggleOverview,
+            )
           else
             Text(
-              overview?.isNotEmpty == true ? overview! : l10n.noOverview,
+              l10n.noOverview,
               key: const ValueKey('details-overview'),
-              style: AppText.label.copyWith(
-                  color: overview?.isNotEmpty == true
-                      ? AppColors.text
-                      : AppColors.textMuted,
-                  height: 1.4),
+              style: AppText.label
+                  .copyWith(color: AppColors.textMuted, height: 1.4),
             ),
         ],
       ),
@@ -486,55 +582,83 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       },
       child: Material(
         type: MaterialType.transparency,
-        child: Center(
-          child: Container(
-            key: const ValueKey('media-details'),
-            width: width,
-            padding: const EdgeInsets.all(inner),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: AppColors.surfaceHigh, width: 2),
-              boxShadow: const [
-                BoxShadow(color: Colors.black54, blurRadius: 48),
-              ],
-            ),
-            child: FocusScope(
-              // La hauteur de la fiche = celle de l'affiche (+ le bandeau).
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: poster.height,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MediaPoster(
-                          key: const ValueKey('details-poster'),
-                          item: m,
-                          baseUrl: widget.api.baseUrl,
-                          size: poster,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bar),
+          child: Center(
+            child: Container(
+              key: const ValueKey('media-details'),
+              width: width,
+              padding: const EdgeInsets.all(inner),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(color: AppColors.surfaceHigh, width: 2),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black54, blurRadius: 48),
+                ],
+              ),
+              child: FocusScope(
+                // La hauteur de la fiche = celle de l'affiche (+ le bandeau).
+                // Résumé complet ouvert : la fiche défile.
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: rowHeight,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            MediaPoster(
+                              key: const ValueKey('details-poster'),
+                              item: m,
+                              baseUrl: widget.api.baseUrl,
+                              size: poster,
+                            ),
+                            const SizedBox(width: AppSpacing.xl),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: details),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  actions,
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: AppSpacing.xl),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: details),
-                              const SizedBox(height: AppSpacing.sm),
-                              actions,
-                            ],
-                          ),
+                      ),
+                      for (final e in extras) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        // Atteignable à la télécommande : la fiche défile
+                        // jusqu'à lui quand il dépasse.
+                        FocusableCard(
+                          key: ValueKey(
+                              'details-extra-focus-${e['extension_id']}'),
+                          focusScale: 1.0,
+                          // Le contour de focus ne colle pas aux pastilles.
+                          padding: const EdgeInsets.all(_extraPad),
+                          child: ExtraInfo(extra: e),
                         ),
                       ],
-                    ),
+                      if (_fullOverview && overview?.isNotEmpty == true) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        FocusableCard(
+                          key: const ValueKey('details-overview-full'),
+                          focusNode: _fullOverviewFocus,
+                          focusScale: 1.0,
+                          semanticLabel: overview,
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          child: Text(overview!,
+                              style: AppText.label.copyWith(
+                                  color: AppColors.text, height: 1.4)),
+                        ),
+                      ],
+                    ],
                   ),
-                  for (final e in extras) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    ExtraInfo(extra: e),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -543,6 +667,9 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
     );
   }
 }
+
+/// Marge entre le bandeau d'une extension et son contour de focus.
+const _extraPad = AppSpacing.sm;
 
 /// Hauteur commune des boutons de la fiche (Lecture, « + », cœur) :
 /// cohérence visuelle, les ronds ont le diamètre de la pilule.
@@ -797,6 +924,41 @@ class ExtraInfo extends StatelessWidget {
       (e['box_office'] as Map?)?['display'] is String ||
       e['certification'] is Map;
 
+  /// Hauteur d'une pastille du bandeau (note ou info), mesurée avec les
+  /// polices du thème et la taille de texte choisie.
+  static double tileHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final m = _Measure(context);
+    final small = _small;
+    final score = m.lineOf(TextSpan(children: [
+      TextSpan(
+          text: '8,8',
+          style: AppText.title.copyWith(fontWeight: FontWeight.w800)),
+      TextSpan(text: '/10', style: AppText.label),
+    ]));
+    final rating = 2 * AppSpacing.sm +
+        math.max(scaler.scale(56), m.line(small) + score + 6 + scaler.scale(6));
+    final fact = 2 * (AppSpacing.xs + 4) +
+        math.max(
+            scaler.scale(26) + 16,
+            m.line(small) +
+                m.line(AppText.label.copyWith(fontWeight: FontWeight.w600)));
+    return math.max(rating, fact) + 2; // arrondis
+  }
+
+  /// Hauteur que prendra le bandeau de [e] : l'intitulé, puis une seule
+  /// ligne de pastilles (qui défile si elle est trop longue).
+  static double heightOf(BuildContext context, Map<String, dynamic> e) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final m = _Measure(context);
+    return math.max(scaler.scale(20), m.line(_small)) +
+        AppSpacing.xs +
+        tileHeight(context);
+  }
+
+  static TextStyle get _small =>
+      AppText.label.copyWith(fontSize: AppText.label.fontSize! * 0.8);
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -805,46 +967,44 @@ class ExtraInfo extends StatelessWidget {
       for (final r in (extra['ratings'] as List? ?? const []))
         if (r is Map) r,
     ];
-    final awards = (extra['awards'] as Map?)?['display'];
-    final box = (extra['box_office'] as Map?)?['display'];
+    final fmt = ExtraFormat(context);
+    final awards = fmt.awards(extra['awards'] as Map?);
+    final box = fmt.boxOffice(extra['box_office'] as Map?);
     final cert = extra['certification'] as Map?;
     final provider = '${extra['provider'] ?? extra['extension_id'] ?? ''}';
     final label = extra['accessible_label'];
     if (!hasContent(extra)) return const SizedBox.shrink();
 
-    final facts = <Widget>[
-      if (awards is String)
-        _ExtraFact(
-          icon: Icons.emoji_events_rounded,
-          color: const Color(0xFFF5C518),
-          caption: l10n.extraAwards,
-          value: awards,
-        ),
-      if (box is String)
-        _ExtraFact(
-          icon: Icons.payments_rounded,
-          color: const Color(0xFF4CC38A),
-          caption: l10n.extraBoxOffice,
-          value: box,
-        ),
-      if (cert != null)
-        _ExtraFact(
-          icon: Icons.verified_user_rounded,
-          color: AppColors.accent,
-          caption: l10n.extraCertification,
-          value: [cert['code'], cert['system']].whereType<String>().join(' · '),
-        ),
-    ];
-
-    Widget row(List<Widget> items) => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(width: AppSpacing.sm),
-              Expanded(child: items[i]),
-            ],
-          ],
-        );
+    // Notes, puis récompenses, box-office, classification : une ligne.
+    List<Widget> tiles({required bool expand}) => [
+          for (final r in ratings) _RatingTile(rating: r, expand: expand),
+          if (awards is String)
+            _ExtraFact(
+              icon: Icons.emoji_events_rounded,
+              color: const Color(0xFFF5C518),
+              caption: l10n.extraAwards,
+              value: awards,
+              expand: expand,
+            ),
+          if (box is String)
+            _ExtraFact(
+              icon: Icons.payments_rounded,
+              color: const Color(0xFF4CC38A),
+              caption: l10n.extraBoxOffice,
+              value: box,
+              expand: expand,
+            ),
+          if (cert != null)
+            _ExtraFact(
+              icon: Icons.verified_user_rounded,
+              color: AppColors.accent,
+              caption: l10n.extraCertification,
+              value: [cert['code'], cert['system']]
+                  .whereType<String>()
+                  .join(' · '),
+              expand: expand,
+            ),
+        ];
 
     return Semantics(
       container: true,
@@ -853,7 +1013,7 @@ class ExtraInfo extends StatelessWidget {
         excluding: label is String,
         child: Column(
           key: ValueKey('details-extra-${extra['extension_id']}'),
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(children: [
@@ -861,16 +1021,14 @@ class ExtraInfo extends StatelessWidget {
                   size: scaler.scale(20), color: AppColors.textMuted),
               const SizedBox(width: AppSpacing.xs),
               Text(l10n.extraFrom(provider),
-                  style: AppText.label.copyWith(
-                      fontSize: AppText.label.fontSize! * 0.8,
-                      color: AppColors.textMuted)),
+                  style: _small.copyWith(color: AppColors.textMuted)),
             ]),
             const SizedBox(height: AppSpacing.xs),
-            if (ratings.isNotEmpty)
-              row([for (final r in ratings) _RatingTile(rating: r)]),
-            if (ratings.isNotEmpty && facts.isNotEmpty)
-              const SizedBox(height: AppSpacing.sm),
-            if (facts.isNotEmpty) row(facts),
+            ExtraStrip(
+              height: tileHeight(context),
+              natural: tiles(expand: false),
+              expanded: tiles(expand: true),
+            ),
           ],
         ),
       ),
@@ -878,20 +1036,176 @@ class ExtraInfo extends StatelessWidget {
   }
 }
 
+/// Mesure de texte avec le style du thème (comme un Text dans la fiche).
+class _Measure {
+  _Measure(BuildContext context)
+      : scaler = MediaQuery.textScalerOf(context),
+        base = Theme.of(context).textTheme.bodyMedium ??
+            DefaultTextStyle.of(context).style;
+
+  final TextScaler scaler;
+  final TextStyle base;
+
+  double lineOf(InlineSpan span) {
+    final p = TextPainter(
+      text: TextSpan(style: base, children: [span]),
+      textScaler: scaler,
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final h = p.height;
+    p.dispose();
+    return h;
+  }
+
+  double line(TextStyle style) => lineOf(TextSpan(text: 'Ag', style: style));
+}
+
+/// Une ligne de pastilles : si elles tiennent, elles se partagent la
+/// largeur ; sinon elles défilent lentement en boucle (bandeau). Animations
+/// désactivées : rien ne bouge, elles passent à la ligne.
+class ExtraStrip extends StatefulWidget {
+  const ExtraStrip({
+    super.key,
+    required this.height,
+    required this.natural,
+    required this.expanded,
+  });
+
+  final double height;
+
+  /// Pastilles à leur largeur naturelle (bandeau), puis étirables.
+  final List<Widget> natural;
+  final List<Widget> expanded;
+
+  /// Vitesse du défilement, en pixels par seconde.
+  static const speed = 40.0;
+
+  @override
+  State<ExtraStrip> createState() => _ExtraStripState();
+}
+
+class _ExtraStripState extends State<ExtraStrip>
+    with SingleTickerProviderStateMixin {
+  final _content = GlobalKey();
+  final _scroll = ScrollController();
+  late final Ticker _ticker = createTicker(_tick);
+
+  /// Largeur naturelle mesurée (null : pas encore) et place disponible.
+  double? _width;
+  double _room = 0;
+
+  static const _gap = AppSpacing.sm;
+  static const _loopGap = AppSpacing.xl;
+
+  bool get _fits => _width != null && _width! <= _room;
+
+  void _tick(Duration elapsed) {
+    final w = _width;
+    if (w == null || !_scroll.hasClients) return;
+    final offset =
+        (elapsed.inMicroseconds / 1e6 * ExtraStrip.speed) % (w + _loopGap);
+    _scroll.jumpTo(offset);
+  }
+
+  void _measure(double room) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _content.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final w = box.size.width;
+      if (w != _width || room != _room) {
+        setState(() {
+          _width = w;
+          _room = room;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Widget _row(List<Widget> tiles, {bool expand = false}) => Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: _gap),
+            expand ? Expanded(child: tiles[i]) : tiles[i],
+          ],
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(builder: (context, c) {
+      if (_width == null || c.maxWidth != _room) _measure(c.maxWidth);
+      final measured = _width != null && c.maxWidth == _room;
+      final scrolling = measured && !_fits && !still;
+      if (scrolling && !_ticker.isActive) {
+        _ticker.start();
+      } else if (!scrolling && _ticker.isActive) {
+        _ticker.stop();
+      }
+      if (measured && _fits) {
+        return SizedBox(
+            height: widget.height, child: _row(widget.expanded, expand: true));
+      }
+      if (measured && still) {
+        return Wrap(
+          key: const ValueKey('extra-strip-wrap'),
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [
+            for (final t in widget.natural)
+              SizedBox(height: widget.height, child: t),
+          ],
+        );
+      }
+      // Bandeau : le contenu, puis une copie pour boucler sans à-coup.
+      return SizedBox(
+        key: const ValueKey('extra-strip-scroll'),
+        height: widget.height,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          controller: _scroll,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KeyedSubtree(key: _content, child: _row(widget.natural)),
+              if (scrolling) ...[
+                const SizedBox(width: _loopGap),
+                ExcludeSemantics(child: _row(widget.natural)),
+              ],
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
 /// Une note : badge de la source à gauche, note en grand, jauge dessous.
 class _RatingTile extends StatelessWidget {
-  const _RatingTile({required this.rating});
+  const _RatingTile({required this.rating, this.expand = true});
 
   final Map rating;
+
+  /// Faux (bandeau) : largeur fixe.
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final display = '${rating['display'] ?? ''}';
     final score = rating['score_100'];
-    final slash = display.indexOf('/');
-    final main = slash > 0 ? display.substring(0, slash) : display;
-    final suffix = slash > 0 ? display.substring(slash) : '';
+    final (main, suffix) = ExtraFormat(context).rating(rating);
     final level =
         score is num ? (score / 100).clamp(0.0, 1.0).toDouble() : null;
     final gauge = level == null
@@ -903,6 +1217,7 @@ class _RatingTile extends StatelessWidget {
                 : const Color(0xFFFF6B6B);
 
     return Container(
+      width: expand ? null : scaler.scale(280),
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: AppColors.surfaceHigh,
@@ -1022,12 +1337,16 @@ class _ExtraFact extends StatelessWidget {
     required this.color,
     required this.caption,
     required this.value,
+    this.expand = true,
   });
 
   final IconData icon;
   final Color color;
   final String caption;
   final String value;
+
+  /// Faux (bandeau) : la largeur du texte, sur une ligne.
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -1040,6 +1359,7 @@ class _ExtraFact extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.all(8),
@@ -1050,17 +1370,20 @@ class _ExtraFact extends StatelessWidget {
             child: Icon(icon, color: color, size: scaler.scale(26)),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(
+          Flexible(
+            fit: expand ? FlexFit.tight : FlexFit.loose,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(caption,
                     style: AppText.label.copyWith(
                         fontSize: AppText.label.fontSize! * 0.8,
                         color: AppColors.textMuted)),
                 Text(value,
-                    maxLines: 2,
+                    maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.label.copyWith(
                         color: AppColors.text, fontWeight: FontWeight.w600)),

@@ -108,7 +108,10 @@ class MediaGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const padding = EdgeInsets.all(AppSpacing.sm);
+    // En bas, la place de la barre de musique : la dernière rangée remonte
+    // au-dessus d'elle.
+    final padding = const EdgeInsets.all(AppSpacing.sm)
+        .copyWith(bottom: AppSpacing.sm + TvSafeArea.bottomBarInset(context));
     final grid = Wrap(
       spacing: AppSpacing.sm,
       runSpacing: AppSpacing.sm,
@@ -180,6 +183,7 @@ class MediaRows extends StatelessWidget {
           (titles[kind]!, items.where((m) => m['kind'] == kind).toList()),
     ];
     return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: TvSafeArea.bottomBarInset(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

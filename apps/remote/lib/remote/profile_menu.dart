@@ -5,11 +5,20 @@ import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../widgets/profile_avatar.dart';
 
-enum ProfileMenuAction { profile, switchProfile, pairing, info }
+enum ProfileMenuAction {
+  profile,
+  theme,
+  extensions,
+  switchProfile,
+  pairing,
+  info
+}
 
 /// Bouton du profil actif (avatar + nom + flèche), comme sur la TV. Un appui
 /// ouvre le même menu déroulant, aligné sur le bord droit du bouton :
 ///  - « Profil »             -> raccourci vers la page profil de la TV ;
+///  - « Thème »              -> thème du profil, partagé avec la TV ;
+///  - « Extensions »         -> gérer les extensions (comptes adultes) ;
 ///  - « Changer de profil »  -> choix du compte depuis le téléphone ;
 ///  - « Appairage »          -> déconnecte ce téléphone de la TV ;
 ///  - « Infos »              -> adresse du serveur (modifiable), téléphone.
@@ -18,10 +27,18 @@ class ProfileMenuButton extends StatefulWidget {
     super.key,
     required this.name,
     required this.onSelected,
+    this.account = false,
+    this.adult = false,
   });
 
   /// Nom du profil actif, `null` si aucun n'est choisi.
   final String? name;
+
+  /// Un compte (pas l'invité) : il a un thème à lui.
+  final bool account;
+
+  /// Compte sans restriction : il gère les extensions.
+  final bool adult;
   final ValueChanged<ProfileMenuAction> onSelected;
 
   @override
@@ -44,6 +61,8 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
     );
     final reduced = MediaQuery.disableAnimationsOf(context);
     final name = widget.name;
+    final account = widget.account;
+    final adult = widget.adult;
 
     final action = await showGeneralDialog<ProfileMenuAction>(
       context: context,
@@ -52,7 +71,8 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
       barrierColor: Colors.black45,
       transitionDuration:
           reduced ? Duration.zero : const Duration(milliseconds: 140),
-      pageBuilder: (_, __, ___) => _MenuPanel(anchor: anchor, name: name),
+      pageBuilder: (_, __, ___) => _MenuPanel(
+          anchor: anchor, name: name, account: account, adult: adult),
       transitionBuilder: (_, animation, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
         child: child,
@@ -99,10 +119,17 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
 
 /// Le panneau du menu : sous le bouton, centré sur l'écran.
 class _MenuPanel extends StatelessWidget {
-  const _MenuPanel({required this.anchor, required this.name});
+  const _MenuPanel({
+    required this.anchor,
+    required this.name,
+    required this.account,
+    required this.adult,
+  });
 
   final Offset anchor;
   final String? name;
+  final bool account;
+  final bool adult;
 
   @override
   Widget build(BuildContext context) {
@@ -164,6 +191,18 @@ class _MenuPanel extends StatelessWidget {
                       text: l10n.profile,
                       action: ProfileMenuAction.profile,
                     ),
+                  if (account)
+                    _MenuItem(
+                      icon: Icons.palette_rounded,
+                      text: l10n.themeMenu,
+                      action: ProfileMenuAction.theme,
+                    ),
+                  if (adult)
+                    _MenuItem(
+                      icon: Icons.extension_rounded,
+                      text: l10n.extensionsMenu,
+                      action: ProfileMenuAction.extensions,
+                    ),
                   _MenuItem(
                     icon: Icons.switch_account_rounded,
                     text: l10n.switchProfile,
@@ -214,8 +253,7 @@ class _MenuItem extends StatelessWidget {
             Icon(icon, size: 26, color: AppColors.text),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Text(text,
-                  style: RemoteText.title.copyWith(fontSize: 17)),
+              child: Text(text, style: RemoteText.title.copyWith(fontSize: 17)),
             ),
           ],
         ),

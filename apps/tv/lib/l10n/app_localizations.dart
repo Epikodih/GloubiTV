@@ -1873,6 +1873,54 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Classification'**
   String get extraCertification;
+
+  /// No description provided for @settingHelpScan.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pas encore de clé ? Scanne ce code avec ton téléphone pour en obtenir une :'**
+  String get settingHelpScan;
+
+  /// No description provided for @readMore.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire la suite'**
+  String get readMore;
+
+  /// No description provided for @readLess.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire'**
+  String get readLess;
+
+  /// No description provided for @extraOscars.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 Oscar} other{{count} Oscars}}'**
+  String extraOscars(int count);
+
+  /// No description provided for @extraOscarNominations.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 nomination aux Oscars} other{{count} nominations aux Oscars}}'**
+  String extraOscarNominations(int count);
+
+  /// No description provided for @extraWins.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count} prix'**
+  String extraWins(int count);
+
+  /// No description provided for @extraNominations.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 nomination} other{{count} nominations}}'**
+  String extraNominations(int count);
+
+  /// No description provided for @extraBoxOfficeUs.
+  ///
+  /// In fr, this message translates to:
+  /// **'{amount} M\$ (États-Unis)'**
+  String extraBoxOfficeUs(String amount);
 }
 
 class _AppLocalizationsDelegate

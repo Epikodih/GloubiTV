@@ -252,7 +252,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
                         icon: Icons.search_off_rounded, text: l10n.noResults);
                   }
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    padding: const EdgeInsets.all(AppSpacing.sm).copyWith(
+                        bottom:
+                            AppSpacing.sm + TvSafeArea.bottomBarInset(context)),
                     child: Wrap(
                       spacing: AppSpacing.md,
                       runSpacing: AppSpacing.md,
@@ -428,12 +430,13 @@ class _ItemDialogState extends State<_ItemDialog> {
           child: FutureBuilder<Map<String, dynamic>>(
             future: _future,
             builder: (context, snap) {
-              final it = snap.data ?? widget.item;
+              final it = {...widget.item, ...?snap.data};
               final overview = '${it['overview'] ?? ''}';
               final duration = it['duration_s'];
               final license = it['license'];
               final offline = it['offline'] == true;
-              return Column(
+              final thumb = it['thumbnail'];
+              final info = Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -498,6 +501,31 @@ class _ItemDialogState extends State<_ItemDialog> {
                         text: l10n.close,
                         onTap: () => Navigator.of(context).pop()),
                   ]),
+                ],
+              );
+              // L'affiche vue dans la liste, en grand à gauche.
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: SizedBox(
+                      width: scaler.scale(260),
+                      height: scaler.scale(390),
+                      child: Stack(fit: StackFit.expand, children: [
+                        Container(color: AppColors.surfaceHigh),
+                        Icon(Icons.movie_rounded,
+                            color: AppColors.textMuted, size: scaler.scale(64)),
+                        if (thumb is String && thumb.startsWith('https://'))
+                          Image.network(thumb,
+                              fit: BoxFit.cover,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, __, ___) => const SizedBox()),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Flexible(child: info),
                 ],
               );
             },

@@ -1,23 +1,40 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
-/// Tailles de texte pour un téléphone tenu à la main. Les couleurs, le
-/// dégradé et la mascotte viennent du design system, comme sur la TV.
+/// Tailles de texte pour un téléphone tenu à la main. Les couleurs, la
+/// police, le dégradé et la mascotte viennent du thème du profil, le même
+/// que sur la TV (voir `theme_sync.dart`).
 abstract final class RemoteText {
+  static double _s(double size) => size * AppText.typography.scale;
+  static FontWeight get _heading => AppText.typography.headingWeight;
+
   static TextStyle get display => TextStyle(
-    fontSize: 40,
-    fontWeight: FontWeight.w700,
-    color: AppColors.text,
-    fontFeatures: const [FontFeature.tabularFigures()],
-  );
+        fontFamily: AppText.fontFamily,
+        fontSize: _s(40),
+        fontWeight: _heading,
+        color: AppColors.text,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
   static TextStyle get headline => TextStyle(
-      fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.text);
+      fontFamily: AppText.fontFamily,
+      fontSize: _s(26),
+      fontWeight: _heading,
+      color: AppColors.text);
   static TextStyle get title => TextStyle(
-      fontSize: 19, fontWeight: FontWeight.w600, color: AppColors.text);
-  static TextStyle get body =>
-      TextStyle(fontSize: 16, height: 1.4, color: AppColors.text);
-  static TextStyle get muted =>
-      TextStyle(fontSize: 15, height: 1.4, color: AppColors.textMuted);
+      fontFamily: AppText.fontFamily,
+      fontSize: _s(19),
+      fontWeight: FontWeight.w600,
+      color: AppColors.text);
+  static TextStyle get body => TextStyle(
+      fontFamily: AppText.fontFamily,
+      fontSize: _s(16),
+      height: 1.4,
+      color: AppColors.text);
+  static TextStyle get muted => TextStyle(
+      fontFamily: AppText.fontFamily,
+      fontSize: _s(15),
+      height: 1.4,
+      color: AppColors.textMuted);
 }
 
 /// Thème sombre de la TV, avec les tailles du téléphone.

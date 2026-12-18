@@ -591,6 +591,11 @@ pub struct PlayRequest {
     /// élément tiré au sort. Absent : le mode en cours est gardé.
     #[serde(default)]
     pub shuffle: Option<bool>,
+    /// « Lire maintenant » en vidant la suite de la file : ce qui attendait
+    /// après le morceau en cours est retiré ; l'historique (déjà lu) reste.
+    /// Faux par défaut : le média passe devant, la suite reste derrière.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace_queue: bool,
 }
 
 /// Commandes de la télécommande (`POST /api/player/command`).

@@ -189,6 +189,10 @@ pub struct SettingSpec {
     pub options: Vec<String>,
     #[serde(default)]
     pub default: serde_json::Value,
+    /// Page où obtenir la valeur (« clé gratuite sur … ») : les apps en
+    /// font un lien (QR code sur la TV). https seulement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help_url: Option<String>,
 }
 
 impl SettingSpec {
@@ -349,6 +353,18 @@ impl Manifest {
                     format!("« {} » : options obligatoires", spec.key),
                 ));
             }
+            if let Some(url) = &spec.help_url {
+                let ok = url.len() <= 300
+                    && url.strip_prefix("https://").is_some_and(|rest| {
+                        !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace())
+                    });
+                if !ok {
+                    return Err(DomainError::validation(
+                        "setting",
+                        format!("« {} » : help_url doit être une adresse https", spec.key),
+                    ));
+                }
+            }
             if !spec.accepts(&spec.default) {
                 return Err(DomainError::validation(
                     "setting",
@@ -481,12 +497,36 @@ mod tests {
             kind: SettingKind::Choice,
             options: vec!["auto".into(), "720p".into()],
             default: "auto".into(),
+            help_url: None,
         }];
         assert!(m.validate().is_ok());
         assert_eq!(m.default_settings()["quality"], "auto");
         assert!(!m.setting_specs[0].accepts(&"1080p".into()));
         m.setting_specs[0].default = "4k".into();
         assert!(m.validate().is_err());
+    }
+
+    #[test]
+    fn lien_d_aide_https_seulement() {
+        let mut m = manifest();
+        m.setting_specs = vec![SettingSpec {
+            key: "api_key".into(),
+            label: "Clé".into(),
+            kind: SettingKind::Secret,
+            options: vec![],
+            default: "".into(),
+            help_url: Some("https://www.omdbapi.com/apikey.aspx".into()),
+        }];
+        assert!(m.validate().is_ok());
+        for bad in [
+            "http://www.omdbapi.com/apikey.aspx",
+            "javascript:alert(1)",
+            "https://",
+            "https://a b",
+        ] {
+            m.setting_specs[0].help_url = Some(bad.into());
+            assert!(m.validate().is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -419,7 +419,18 @@ pub async fn play(
                 .now_playing
                 .as_ref()
                 .and_then(|n| n.queue_item_id);
-            let queue = s.queue()?;
+            let mut queue = s.queue()?;
+            // « Lire maintenant » en vidant la file : la suite du morceau en
+            // cours part (sans lecture en cours : tout), l'historique reste.
+            if req.replace_queue {
+                let keep = current
+                    .and_then(|c| queue.iter().position(|i| i.id == c))
+                    .map_or(0, |p| p + 1);
+                for old in &queue[keep..] {
+                    s.remove_queue_item(old.id)?;
+                }
+                queue.truncate(keep);
+            }
             let mut anchor = current.filter(|c| queue.iter().any(|i| i.id == *c));
             if let Some(pos) = queue.iter().position(|i| Some(i.id) == anchor) {
                 if leaves.contains(&queue[pos].media_id) {
