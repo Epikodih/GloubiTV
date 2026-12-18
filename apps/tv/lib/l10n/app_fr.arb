@@ -472,5 +472,18 @@
   },
   "extraAwards": "Récompenses",
   "extraBoxOffice": "Box-office",
-  "extraCertification": "Classification"
+  "extraCertification": "Classification",
+  "settingHelpScan": "Pas encore de clé ? Scanne ce code avec ton téléphone pour en obtenir une :",
+  "readMore": "Lire la suite",
+  "readLess": "Réduire",
+  "extraOscars": "{count, plural, =1{1 Oscar} other{{count} Oscars}}",
+  "extraOscarNominations": "{count, plural, =1{1 nomination aux Oscars} other{{count} nominations aux Oscars}}",
+  "extraWins": "{count} prix",
+  "extraNominations": "{count, plural, =1{1 nomination} other{{count} nominations}}",
+  "extraBoxOfficeUs": "{amount} M$ (États-Unis)",
+  "@extraOscars": {"placeholders": {"count": {"type": "int"}}},
+  "@extraOscarNominations": {"placeholders": {"count": {"type": "int"}}},
+  "@extraWins": {"placeholders": {"count": {"type": "int"}}},
+  "@extraNominations": {"placeholders": {"count": {"type": "int"}}},
+  "@extraBoxOfficeUs": {"placeholders": {"amount": {"type": "String"}}}
 }

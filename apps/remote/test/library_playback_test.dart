@@ -2,6 +2,7 @@
 // (FakeRemoteEvents) et le faux serveur à fixtures : aucun cœur ni réseau.
 import 'package:clock/clock.dart';
 import 'package:epikodi_remote/features/browse/library_api.dart';
+import 'package:epikodi_remote/features/browse/media_card.dart';
 import 'package:epikodi_remote/features/browse/media_page.dart' show MediaPage;
 import 'package:epikodi_remote/features/browse/media_tile.dart'
     show SectionTitle;
@@ -663,6 +664,81 @@ void main() {
       expect(find.text(fr.homeResume), findsOneWidget);
       expect(find.text(fr.homeRecent), findsOneWidget);
       expect(find.text('Le début'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('catégorie en erreur : « Réessayer » recharge, sans erreur',
+        (tester) async {
+      final world = TestWorld(saved: savedPairing());
+      serveLibrary(world.backend);
+      world.backend.fail('GET', '/api/media',
+          status: 503, code: 'unavailable', message: 'Serveur occupé.');
+      await pumpRemote(tester, world);
+      await openLibrary(tester);
+      await openTab(tester, 'series');
+      expect(find.text('Serveur occupé.'), findsOneWidget);
+
+      serveLibrary(world.backend);
+      await tester.tap(find.text(fr.retry));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Ma série'), findsWidgets);
+      await unmount(tester);
+    });
+
+    testWidgets('changer de catégorie, animations comprises : aucune erreur',
+        (tester) async {
+      // Une pastille passait d'un dégradé à une couleur unie : impossible à
+      // animer, écran d'erreur rouge le temps de l'animation.
+      final world = TestWorld(saved: savedPairing());
+      serveLibrary(world.backend);
+      await pumpRemote(tester, world, reducedMotion: false);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.byKey(const ValueKey('tab-library')));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      for (final t in ['movies', 'series', 'music', 'home']) {
+        await tester.tap(find.byKey(ValueKey('tab-$t')));
+        // Chaque image de l'animation, une par une.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.takeException(), isNull, reason: 'onglet $t, image $i');
+        }
+      }
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'médiathèque en affiches : accueil en rangées, séries en grille',
+        (tester) async {
+      final world = TestWorld(saved: savedPairing());
+      serveLibrary(world.backend);
+      await pumpRemote(tester, world);
+      await openLibrary(tester);
+      // Reprendre : l'affiche avec sa progression (60 s sur 24 min).
+      final resume = tester.widget<ResumeCard>(find.byType(ResumeCard));
+      expect(resume.progress, closeTo(60 / 1440, 1e-6));
+      // Derniers ajouts : une rangée d'affiches.
+      expect(find.byType(MediaRow), findsOneWidget);
+
+      await openTab(tester, 'series');
+      expect(find.byType(MediaGrid), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(MediaGrid), matching: find.text('Ma série')),
+          findsOneWidget);
+
+      // Page de la série : ses saisons en affiches, le bouton Lire.
+      await tapMedia(tester, 10);
+      expect(find.widgetWithText(MediaCard, 'Saison 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('action-play')), findsOneWidget);
+      expect(find.byKey(const ValueKey('action-shuffle')), findsOneWidget);
+      // Saison : les épisodes restent des lignes, à lire d'un geste.
+      await tapMedia(tester, 11);
+      expect(find.byKey(const ValueKey('play-13')), findsOneWidget);
       await unmount(tester);
     });
 

@@ -795,3 +795,50 @@ async fn bouton_aleatoire_et_bouton_lire() {
     let (_, q) = app.get("/api/queue", &r).await;
     assert_eq!(q["shuffle"], false);
 }
+
+#[tokio::test]
+async fn lire_maintenant_en_vidant_la_suite_garde_l_historique() {
+    let (app, r, ids) = setup().await;
+    let (a, b, c) = (ids[0], ids[1], ids[2]);
+    let queue_ids = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    // A en cours, B et C attendent derrière.
+    app.post(
+        "/api/queue",
+        json!({"media_ids": [a, b, c], "mode": "append"}),
+        &r,
+    )
+    .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let first = q["items"][0]["id"].clone();
+    app.post("/api/player/play", json!({"queue_item_id": first}), &r)
+        .await;
+
+    // Lire C en vidant la suite : B part ; A (en cours, donc déjà
+    // entamé) reste dans l'historique, C devient le morceau en cours.
+    let (s, st) = app
+        .post(
+            "/api/player/play",
+            json!({"media_id": c, "replace_queue": true}),
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!(st["now_playing"]["media"]["id"], c);
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![a, c]);
+    assert_eq!(q["current_item_id"], q["items"][1]["id"]);
+
+    // Sans l'option, rien n'est retiré (comportement d'avant).
+    let (_, _) = app
+        .post("/api/player/play", json!({"media_id": b}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![a, c, b]);
+}

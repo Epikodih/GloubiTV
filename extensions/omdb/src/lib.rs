@@ -176,18 +176,19 @@ fn details(input: &Value) -> Result<Value, String> {
     let imdb = media["details"]["external_ids"]["imdb"]
         .as_str()
         .filter(|i| is_imdb_id(i));
+    // `plot=full` : le résumé complet (sinon une seule phrase).
     let q = match imdb {
-        Some(id) => format!("i={id}"),
+        Some(id) => format!("i={id}&plot=full"),
+        // Média pas encore identifié : une vraie recherche, puis la fiche du
+        // bon film. (`?t=` prend le premier titre exact venu : pour « Ghost
+        // in the Shell » 1995, une fiche vide au lieu du film.)
         None => {
             let title = media["title"].as_str().unwrap_or("").trim();
-            if title.is_empty() {
-                return Ok(Value::Null);
+            let year = media["year"].as_i64();
+            match find_imdb(title, year)? {
+                Some(id) => format!("i={id}&plot=full"),
+                None => return Ok(Value::Null),
             }
-            let mut q = format!("t={}&type=movie", url_encode(title));
-            if let Some(y) = media["year"].as_i64() {
-                q.push_str(&format!("&y={y}"));
-            }
-            q
         }
     };
     let Some(body) = get(&q)? else {
@@ -198,6 +199,42 @@ fn details(input: &Value) -> Result<Value, String> {
         .and_then(Value::as_bool)
         .unwrap_or(true);
     Ok(parse_extra(&body, show_box_office))
+}
+
+/// Identifiant IMDb du film `title` (`year`) : le titre identique de la
+/// même année, sinon le premier résultat de cette année.
+fn find_imdb(title: &str, year: Option<i64>) -> Result<Option<String>, String> {
+    if title.is_empty() {
+        return Ok(None);
+    }
+    let mut q = format!("s={}&type=movie", url_encode(title));
+    if let Some(y) = year {
+        q.push_str(&format!("&y={y}"));
+    }
+    let Some(body) = get(&q)? else {
+        return Ok(None);
+    };
+    Ok(best_match(&parse_search(&body), title, year))
+}
+
+/// Meilleur candidat d'une recherche pour `title` (`year`).
+pub fn best_match(candidates: &Value, title: &str, year: Option<i64>) -> Option<String> {
+    let list = candidates.as_array()?;
+    let same_year = |c: &&Value| year.is_none() || c["year"].as_i64() == year;
+    let wanted = simplify(title);
+    list.iter()
+        .filter(same_year)
+        .find(|c| simplify(c["title"].as_str().unwrap_or("")) == wanted)
+        .or_else(|| list.iter().find(same_year))
+        .and_then(|c| c["external_id"].as_str().map(String::from))
+}
+
+/// Titre comparable : minuscules, lettres et chiffres seulement.
+fn simplify(t: &str) -> String {
+    t.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Réponse OMDb → `media.extra_info`.
@@ -245,11 +282,24 @@ pub fn parse_extra(b: &Value, show_box_office: bool) -> Value {
         if score < 0.0 {
             continue;
         }
-        ratings
-            .push(json!({ "source": id, "label": label, "display": display, "score_100": score }));
+        // `value` / `max` : les apps écrivent la note dans leur langue
+        // (« 8,3/10 », « 8.3/10 ») ; `display` reste pour les anciennes.
+        let (value, max) = match id {
+            "imdb" => (score / 10.0, 10),
+            "rotten_tomatoes" => (score, 0), // pourcentage
+            _ => (score, 100),
+        };
+        ratings.push(json!({ "source": id, "label": label, "display": display,
+                             "score_100": score, "value": value, "max": max }));
         spoken.push(said);
     }
-    let awards = na(&b["Awards"]).map(|raw| json!({ "display": awards_fr(&raw), "raw": raw }));
+    // Les nombres à part : les apps écrivent « 45 prix » ou « 45 wins ».
+    let awards = na(&b["Awards"]).map(|raw| {
+        let c = awards_counts(&raw);
+        json!({ "display": awards_fr(&raw), "raw": raw, "oscars": c.oscars,
+                "oscar_nominations": c.oscar_nominations, "wins": c.wins,
+                "nominations": c.nominations })
+    });
     let rated = na(&b["Rated"]);
     let certification = rated.as_ref().map(
         |code| json!({ "system": "US", "code": code, "min_age": min_age(code), "source": "omdb" }),
@@ -274,6 +324,8 @@ pub fn parse_extra(b: &Value, show_box_office: bool) -> Value {
     json!({
         "provider": "OMDb",
         "attribution": "Données : OMDb API",
+        // Résumé (en anglais) : les apps l'affichent si le média n'en a pas.
+        "overview": na(&b["Plot"]),
         "ratings": ratings,
         "awards": awards,
         "certification": certification,
@@ -294,6 +346,44 @@ pub fn min_age(rated: &str) -> Option<u8> {
     }
 }
 
+/// Nombres lus dans « Won 3 Oscars. 45 wins & 67 nominations. »
+#[derive(Debug, Default, PartialEq)]
+pub struct AwardsCounts {
+    pub oscars: u32,
+    pub oscar_nominations: u32,
+    pub wins: u32,
+    pub nominations: u32,
+}
+
+pub fn awards_counts(raw: &str) -> AwardsCounts {
+    let words: Vec<String> = raw
+        .split(|c: char| c.is_whitespace() || c == '.' || c == '&')
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_ascii_lowercase())
+        .collect();
+    let mut c = AwardsCounts::default();
+    for (i, w) in words.iter().enumerate() {
+        let Ok(n) = w.parse::<u32>() else { continue };
+        let next = words.get(i + 1).map(String::as_str).unwrap_or("");
+        if next.starts_with("oscar") {
+            // « Nominated for 2 Oscars » : « nominated » un ou deux mots avant.
+            if words[i.saturating_sub(2)..i]
+                .iter()
+                .any(|w| w == "nominated")
+            {
+                c.oscar_nominations = n;
+            } else {
+                c.oscars = n;
+            }
+        } else if next.starts_with("win") {
+            c.wins = n;
+        } else if next.starts_with("nomination") {
+            c.nominations = n;
+        }
+    }
+    c
+}
+
 /// « Won 3 Oscars. 45 wins & 67 nominations. » → « 3 Oscars · 45 prix · 67 nominations ».
 pub fn awards_fr(raw: &str) -> String {
     let words: Vec<&str> = raw
@@ -307,14 +397,12 @@ pub fn awards_fr(raw: &str) -> String {
             .get(i + 1)
             .map(|s| s.to_ascii_lowercase())
             .unwrap_or_default();
-        let prev = if i > 0 {
-            words[i - 1].to_ascii_lowercase()
-        } else {
-            String::new()
-        };
+        let nominated = words[i.saturating_sub(2)..i]
+            .iter()
+            .any(|w| w.eq_ignore_ascii_case("nominated"));
         let s = if n > 1 { "s" } else { "" };
         let part = if next.starts_with("oscar") {
-            if prev == "nominated" {
+            if nominated {
                 format!("{n} nomination{s} aux Oscars")
             } else {
                 format!("{n} Oscar{s}")
@@ -383,6 +471,24 @@ mod tests {
             "3 Oscars · 45 prix · 67 nominations"
         );
         assert_eq!(x["box_office"]["display"], "1,2 M$ (États-Unis)");
+        // Les nombres, pour que chaque app écrive dans sa langue.
+        assert_eq!(x["awards"]["oscars"], 3);
+        assert_eq!(x["awards"]["wins"], 45);
+        assert_eq!(x["awards"]["nominations"], 67);
+        assert_eq!(x["awards"]["oscar_nominations"], 0);
+        assert_eq!(x["box_office"]["amount"], 1236166.0);
+        assert_eq!(x["ratings"][0]["value"], 8.3);
+        assert_eq!(x["ratings"][0]["max"], 10);
+        assert_eq!(x["ratings"][1]["max"], 0);
+        assert_eq!(
+            awards_counts("Nominated for 2 Oscars. 9 wins & 8 nominations total"),
+            AwardsCounts {
+                oscars: 0,
+                oscar_nominations: 2,
+                wins: 9,
+                nominations: 8
+            }
+        );
         assert_eq!(
             x["certification"]["min_age"],
             Value::Null,
@@ -474,6 +580,70 @@ mod tests {
         now.set(1_000 + CACHE_MS + 1);
         ext.call("details", media).unwrap();
         assert_eq!(calls.get(), 2, "cache expiré");
+    }
+
+    #[test]
+    fn bon_film_parmi_les_resultats() {
+        let found = json!([
+            {"external_id": "tt9999999", "title": "Ghost in the Shell: Making of", "year": 1995},
+            {"external_id": "tt0113568", "title": "Ghost in the Shell", "year": 1995},
+            {"external_id": "tt1219827", "title": "Ghost in the Shell", "year": 2017},
+        ]);
+        assert_eq!(
+            best_match(&found, "Ghost in the Shell", Some(1995)).as_deref(),
+            Some("tt0113568")
+        );
+        assert_eq!(
+            best_match(&found, "ghost in the shell", Some(2017)).as_deref(),
+            Some("tt1219827")
+        );
+        assert_eq!(
+            best_match(&found, "Autre titre", Some(1995)).as_deref(),
+            Some("tt9999999"),
+            "sinon, le premier de la bonne année"
+        );
+        assert_eq!(best_match(&found, "Ghost in the Shell", Some(1980)), None);
+    }
+
+    #[test]
+    fn fiche_d_un_film_non_identifie_par_recherche() {
+        let urls = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let seen = urls.clone();
+        mock::set_host(move |c| match c["call"].as_str().unwrap() {
+            "settings_get" => Ok(json!({"api_key": "abc123"})),
+            "now" => Ok(json!(0)),
+            "http_get" => {
+                let url = c["url"].as_str().unwrap_or("").to_string();
+                seen.borrow_mut().push(url.clone());
+                let body = if url.contains("s=") {
+                    json!({"Search": [
+                        {"Title": "Ghost in the Shell: Making of", "Year": "1995", "imdbID": "tt9999999"},
+                        {"Title": "Ghost in the Shell", "Year": "1995", "imdbID": "tt0113568"}],
+                        "Response": "True"})
+                } else {
+                    full()
+                };
+                Ok(json!({"status": 200, "body": body.to_string()}))
+            }
+            "storage_get" => Ok(Value::Null),
+            "storage_set" => Ok(Value::Null),
+            _ => Err("permission refusée".into()),
+        });
+        let x = Omdb
+            .call(
+                "details",
+                json!({"media": {"kind": "movie", "title": "Ghost in the Shell", "year": 1995}}),
+            )
+            .unwrap();
+        let urls = urls.borrow();
+        assert!(urls[0].contains("s=Ghost%20in%20the%20Shell") && urls[0].contains("y=1995"));
+        assert!(urls[1].contains("i=tt0113568"), "{urls:?}");
+        assert!(urls[1].contains("plot=full"), "résumé complet");
+        assert!(
+            urls.iter().all(|u| !u.contains("?t=") || u.contains("&t=")),
+            "plus de recherche « exacte »"
+        );
+        assert_eq!(x["overview"], "Une ville futuriste…");
     }
 
     #[test]

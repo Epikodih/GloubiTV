@@ -27,7 +27,12 @@ Map<String, dynamic> get omdb => {
       ],
       'settings': {'api_key': '••••••••', 'show_box_office': true},
       'settings_schema': [
-        {'key': 'api_key', 'label': "Clé d'API", 'type': 'secret'},
+        {
+          'key': 'api_key',
+          'label': "Clé d'API",
+          'type': 'secret',
+          'help_url': 'https://www.omdbapi.com/apikey.aspx'
+        },
         {
           'key': 'show_box_office',
           'label': 'Afficher les recettes',
@@ -115,6 +120,11 @@ void main() {
     await open(tester);
     await tester.tap(key('ext-settings-tv.gloubi.omdb'));
     await settle(tester);
+    // Où obtenir la clé : QR code à scanner et adresse écrite.
+    expect(key('setting-help-api_key'), findsOneWidget);
+    expect(find.text('https://www.omdbapi.com/apikey.aspx'), findsOneWidget);
+    expect(find.text(fr.settingHelpScan), findsOneWidget);
+    expect(key('setting-help-show_box_office'), findsNothing);
     await tester.tap(key('setting-show_box_office'));
     await settle(tester);
     await tester.tap(key('settings-save'));

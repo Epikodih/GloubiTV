@@ -22,13 +22,14 @@ class ApiClient {
   /// Token Bearer, ajouté à chaque requête s'il est défini.
   String? token;
 
-  Future<Map<String, dynamic>> get(String path, {Map<String, Object?>? query}) =>
+  Future<Map<String, dynamic>> get(String path,
+          {Map<String, Object?>? query}) =>
       _send('GET', path, query: query);
 
   Future<Map<String, dynamic>> post(String path, {Object? body}) =>
       _send('POST', path, body: body);
 
-   Future<Map<String, dynamic>> patch(String path, {Object? body}) =>
+  Future<Map<String, dynamic>> patch(String path, {Object? body}) =>
       _send('PATCH', path, body: body);
 
   Future<Map<String, dynamic>> put(String path, {Object? body}) =>
@@ -66,7 +67,9 @@ class ApiClient {
           status: 0, code: 'timeout', message: 'Le serveur ne répond pas.');
     } on http.ClientException catch (e) {
       throw ApiException(
-          status: 0, code: 'network_error', message: 'Serveur injoignable : ${e.message}');
+          status: 0,
+          code: 'network_error',
+          message: 'Serveur injoignable : ${e.message}');
     }
 
     final json = _decode(response);
@@ -95,6 +98,33 @@ class ApiClient {
     } on FormatException {
       return {};
     }
+  }
+
+  /// Contenu brut d'un fichier (police d'un thème…). Erreur HTTP ou réseau :
+  /// [ApiException], comme les routes JSON.
+  Future<List<int>> getBytes(String path) async {
+    final request = http.Request('GET', baseUrl.replace(path: path));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+          await _http.send(request).timeout(timeout));
+    } on TimeoutException {
+      throw const ApiException(
+          status: 0, code: 'timeout', message: 'Le serveur ne répond pas.');
+    } on http.ClientException catch (e) {
+      throw ApiException(
+          status: 0,
+          code: 'network_error',
+          message: 'Serveur injoignable : ${e.message}');
+    }
+    if (response.statusCode != 200) {
+      throw ApiException(
+          status: response.statusCode,
+          code: 'unknown_error',
+          message: 'Erreur HTTP ${response.statusCode}.');
+    }
+    return response.bodyBytes;
   }
 
   void close() => _http.close();

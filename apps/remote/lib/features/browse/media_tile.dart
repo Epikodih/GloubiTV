@@ -76,16 +76,19 @@ class MediaTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
         child: ListTile(
           key: ValueKey('media-${item['id']}'),
-          minTileHeight: 68,
-          tileColor: AppColors.surface,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          minTileHeight: 72,
+          tileColor: AppColors.surface.withValues(alpha: 0.85),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: BorderSide(color: AppColors.surfaceHigh),
+          ),
+          contentPadding: const EdgeInsets.only(left: 8, right: 4),
           leading: MediaThumb(
             url: api.posterUrl(item),
             headers: api.imageHeaders,
             kind: kind,
-            size: 44,
+            size: 52,
+            square: true,
           ),
           title: Text(title,
               maxLines: 2,

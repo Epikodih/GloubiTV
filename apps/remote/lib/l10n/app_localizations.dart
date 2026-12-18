@@ -1069,6 +1069,432 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Plus d\'options pour {title}'**
   String moreOptionsFor(String title);
+
+  /// No description provided for @themeMenu.
+  ///
+  /// In fr, this message translates to:
+  /// **'Thème'**
+  String get themeMenu;
+
+  /// No description provided for @extensionsMenu.
+  ///
+  /// In fr, this message translates to:
+  /// **'Extensions'**
+  String get extensionsMenu;
+
+  /// No description provided for @themeTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Thème'**
+  String get themeTitle;
+
+  /// No description provided for @themeHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le même thème sur la TV et le téléphone. Il reste attaché à votre profil.'**
+  String get themeHint;
+
+  /// No description provided for @themeCurrent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Thème actuel'**
+  String get themeCurrent;
+
+  /// No description provided for @themeApplied.
+  ///
+  /// In fr, this message translates to:
+  /// **'Thème « {name} » appliqué.'**
+  String themeApplied(String name);
+
+  /// No description provided for @themeLoadError.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de charger les thèmes.'**
+  String get themeLoadError;
+
+  /// No description provided for @themeChangeError.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de changer de thème.'**
+  String get themeChangeError;
+
+  /// No description provided for @themeChoose.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisir le thème {name}'**
+  String themeChoose(String name);
+
+  /// No description provided for @extensionsTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Extensions'**
+  String get extensionsTitle;
+
+  /// No description provided for @extensionsHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Installer, activer et régler les extensions, sans redémarrer.'**
+  String get extensionsHint;
+
+  /// No description provided for @extensionsLoadError.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de charger les extensions.'**
+  String get extensionsLoadError;
+
+  /// No description provided for @extensionsAdminOnly.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seul un compte adulte peut gérer les extensions.'**
+  String get extensionsAdminOnly;
+
+  /// No description provided for @installedExtensions.
+  ///
+  /// In fr, this message translates to:
+  /// **'Installées'**
+  String get installedExtensions;
+
+  /// No description provided for @noExtensionInstalled.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune extension installée.'**
+  String get noExtensionInstalled;
+
+  /// No description provided for @extensionCatalog.
+  ///
+  /// In fr, this message translates to:
+  /// **'Catalogue'**
+  String get extensionCatalog;
+
+  /// No description provided for @catalogEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout le catalogue est déjà installé.'**
+  String get catalogEmpty;
+
+  /// No description provided for @install.
+  ///
+  /// In fr, this message translates to:
+  /// **'Installer'**
+  String get install;
+
+  /// No description provided for @uninstall.
+  ///
+  /// In fr, this message translates to:
+  /// **'Désinstaller'**
+  String get uninstall;
+
+  /// No description provided for @update.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mettre à jour'**
+  String get update;
+
+  /// No description provided for @extensionSettings.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réglages'**
+  String get extensionSettings;
+
+  /// No description provided for @extensionEnabledSwitch.
+  ///
+  /// In fr, this message translates to:
+  /// **'Activer {name}'**
+  String extensionEnabledSwitch(String name);
+
+  /// No description provided for @statusRunning.
+  ///
+  /// In fr, this message translates to:
+  /// **'Active'**
+  String get statusRunning;
+
+  /// No description provided for @statusCrashed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Arrêtée (erreur)'**
+  String get statusCrashed;
+
+  /// No description provided for @statusDisabled.
+  ///
+  /// In fr, this message translates to:
+  /// **'Désactivée'**
+  String get statusDisabled;
+
+  /// No description provided for @statusStopped.
+  ///
+  /// In fr, this message translates to:
+  /// **'Arrêtée'**
+  String get statusStopped;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Version {version} disponible'**
+  String updateAvailable(String version);
+
+  /// No description provided for @extensionInstalled.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » est installée et démarrée.'**
+  String extensionInstalled(String name);
+
+  /// No description provided for @extensionUpdated.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » est passée en version {version}.'**
+  String extensionUpdated(String name, String version);
+
+  /// No description provided for @extensionEnabled.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » est activée.'**
+  String extensionEnabled(String name);
+
+  /// No description provided for @extensionDisabled.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » est désactivée.'**
+  String extensionDisabled(String name);
+
+  /// No description provided for @extensionUninstalled.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » est désinstallée.'**
+  String extensionUninstalled(String name);
+
+  /// No description provided for @uninstallConfirm.
+  ///
+  /// In fr, this message translates to:
+  /// **'Désinstaller « {name} » ? Ses réglages et ses données seront effacés.'**
+  String uninstallConfirm(String name);
+
+  /// No description provided for @permissionsTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {name} » demande :'**
+  String permissionsTitle(String name);
+
+  /// No description provided for @networkDomains.
+  ///
+  /// In fr, this message translates to:
+  /// **'Uniquement : {domains}'**
+  String networkDomains(String domains);
+
+  /// No description provided for @permissionsNone.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune permission.'**
+  String get permissionsNone;
+
+  /// No description provided for @permissionsFootnote.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout ce qui n\'est pas listé ici lui sera refusé. Vous pourrez la désactiver ou la désinstaller à tout moment.'**
+  String get permissionsFootnote;
+
+  /// No description provided for @accept.
+  ///
+  /// In fr, this message translates to:
+  /// **'Accepter'**
+  String get accept;
+
+  /// No description provided for @refuse.
+  ///
+  /// In fr, this message translates to:
+  /// **'Refuser'**
+  String get refuse;
+
+  /// No description provided for @settingsOf.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réglages de « {name} »'**
+  String settingsOf(String name);
+
+  /// No description provided for @settingsSaved.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réglages enregistrés.'**
+  String get settingsSaved;
+
+  /// No description provided for @settingNumberInvalid.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {label} » doit être un nombre.'**
+  String settingNumberInvalid(String label);
+
+  /// No description provided for @secretKept.
+  ///
+  /// In fr, this message translates to:
+  /// **'Laissez vide pour garder la valeur actuelle.'**
+  String get secretKept;
+
+  /// No description provided for @homeContinue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre'**
+  String get homeContinue;
+
+  /// No description provided for @seeAll.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout voir'**
+  String get seeAll;
+
+  /// No description provided for @mediaCount.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =0{Aucun média} =1{1 média} other{{count} médias}}'**
+  String mediaCount(int count);
+
+  /// No description provided for @tabOnline.
+  ///
+  /// In fr, this message translates to:
+  /// **'En ligne'**
+  String get tabOnline;
+
+  /// No description provided for @onlineNoSources.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune source en ligne. Un compte adulte peut en installer une (Internet Archive…) depuis le menu du profil, Extensions.'**
+  String get onlineNoSources;
+
+  /// No description provided for @onlineEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien ici.'**
+  String get onlineEmpty;
+
+  /// No description provided for @onlineLoadMore.
+  ///
+  /// In fr, this message translates to:
+  /// **'Voir plus'**
+  String get onlineLoadMore;
+
+  /// No description provided for @onlineUp.
+  ///
+  /// In fr, this message translates to:
+  /// **'Dossier précédent'**
+  String get onlineUp;
+
+  /// No description provided for @onlineOfflineCopy.
+  ///
+  /// In fr, this message translates to:
+  /// **'Copie hors ligne'**
+  String get onlineOfflineCopy;
+
+  /// No description provided for @onlineClose.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fermer'**
+  String get onlineClose;
+
+  /// No description provided for @settingHelpLink.
+  ///
+  /// In fr, this message translates to:
+  /// **'Obtenir une clé'**
+  String get settingHelpLink;
+
+  /// No description provided for @extraFrom.
+  ///
+  /// In fr, this message translates to:
+  /// **'Selon {provider}'**
+  String extraFrom(String provider);
+
+  /// No description provided for @extraAwards.
+  ///
+  /// In fr, this message translates to:
+  /// **'Récompenses'**
+  String get extraAwards;
+
+  /// No description provided for @extraBoxOffice.
+  ///
+  /// In fr, this message translates to:
+  /// **'Box-office'**
+  String get extraBoxOffice;
+
+  /// No description provided for @extraCertification.
+  ///
+  /// In fr, this message translates to:
+  /// **'Classification'**
+  String get extraCertification;
+
+  /// No description provided for @queueHistory.
+  ///
+  /// In fr, this message translates to:
+  /// **'Historique'**
+  String get queueHistory;
+
+  /// No description provided for @queueUpNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'À suivre'**
+  String get queueUpNext;
+
+  /// No description provided for @playChoiceTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Des morceaux attendent dans la file'**
+  String get playChoiceTitle;
+
+  /// No description provided for @playChoiceBody.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 élément attend après le morceau en cours.} other{{count} éléments attendent après le morceau en cours.}}'**
+  String playChoiceBody(int count);
+
+  /// No description provided for @playChoiceNow.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire maintenant (vide la file)'**
+  String get playChoiceNow;
+
+  /// No description provided for @playChoiceNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire ensuite'**
+  String get playChoiceNext;
+
+  /// No description provided for @playChoiceLast.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter à la fin de la file'**
+  String get playChoiceLast;
+
+  /// No description provided for @playChoiceCancel.
+  ///
+  /// In fr, this message translates to:
+  /// **'Annuler'**
+  String get playChoiceCancel;
+
+  /// No description provided for @extraOscars.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 Oscar} other{{count} Oscars}}'**
+  String extraOscars(int count);
+
+  /// No description provided for @extraOscarNominations.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 nomination aux Oscars} other{{count} nominations aux Oscars}}'**
+  String extraOscarNominations(int count);
+
+  /// No description provided for @extraWins.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count} prix'**
+  String extraWins(int count);
+
+  /// No description provided for @extraNominations.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 nomination} other{{count} nominations}}'**
+  String extraNominations(int count);
+
+  /// No description provided for @extraBoxOfficeUs.
+  ///
+  /// In fr, this message translates to:
+  /// **'{amount} M\$ (États-Unis)'**
+  String extraBoxOfficeUs(String amount);
 }
 
 class _AppLocalizationsDelegate

@@ -1078,4 +1078,57 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get extraCertification => 'Classification';
+
+  @override
+  String get settingHelpScan =>
+      'Pas encore de clé ? Scanne ce code avec ton téléphone pour en obtenir une :';
+
+  @override
+  String get readMore => 'Lire la suite';
+
+  @override
+  String get readLess => 'Réduire';
+
+  @override
+  String extraOscars(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Oscars',
+      one: '1 Oscar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraOscarNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nominations aux Oscars',
+      one: '1 nomination aux Oscars',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraWins(int count) {
+    return '$count prix';
+  }
+
+  @override
+  String extraNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nominations',
+      one: '1 nomination',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraBoxOfficeUs(String amount) {
+    return '$amount M\$ (États-Unis)';
+  }
 }

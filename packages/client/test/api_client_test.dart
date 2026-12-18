@@ -61,6 +61,24 @@ void main() {
           'Bearer mc_abc');
     });
 
+    test('getBytes : octets bruts avec le jeton, erreur HTTP typée', () async {
+      final api = ApiClient(
+        baseUrl: 'http://tv.test:7878',
+        token: 'mc_abc',
+        httpClient: MockClient((r) async {
+          if (r.url.path == '/api/themes/pop/files/fonts/F.ttf' &&
+              r.headers['Authorization'] == 'Bearer mc_abc') {
+            return http.Response.bytes([1, 2, 3], 200);
+          }
+          return http.Response('', 404);
+        }),
+      );
+      expect(
+          await api.getBytes('/api/themes/pop/files/fonts/F.ttf'), [1, 2, 3]);
+      await expectLater(api.getBytes('/api/themes/nope/files/x.ttf'),
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 404)));
+    });
+
     test('paramètres de requête convertis en texte', () async {
       await api.get('/api/media', query: {'limit': 10, 'kind': 'movie'});
       final r = backend.last('GET', '/api/media')!;

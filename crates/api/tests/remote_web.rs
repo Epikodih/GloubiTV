@@ -80,6 +80,60 @@ async fn page_et_fichiers_de_la_telecommande() {
     assert_ne!(body, "non");
 }
 
+/// `GET` avec un `If-None-Match` : statut, `ETag`, `Cache-Control`, corps.
+async fn conditional(
+    app: &TestApp,
+    path: &str,
+    etag: Option<&str>,
+) -> (StatusCode, String, String, usize) {
+    let mut req = Request::get(path);
+    if let Some(e) = etag {
+        req = req.header(header::IF_NONE_MATCH, e);
+    }
+    let mut req = req.body(Body::empty()).unwrap();
+    let ip: SocketAddr = "192.168.1.50:50000".parse().unwrap();
+    req.extensions_mut().insert(ConnectInfo(ip));
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let h = |n| {
+        res.headers()
+            .get(n)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string()
+    };
+    let (tag, cache) = (h(header::ETAG), h(header::CACHE_CONTROL));
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, tag, cache, body.len())
+}
+
+#[tokio::test]
+async fn un_nouveau_build_est_pris_tout_de_suite() {
+    let app = TestApp::new();
+    install_build(&app);
+
+    // Toujours revalidé : jamais l'ancien `main.dart.js` après une mise à jour.
+    let (s, tag, cache, len) = conditional(&app, "/remote/main.dart.js", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(cache, "no-cache");
+    assert!(!tag.is_empty());
+    assert_eq!(len, "js();".len());
+
+    // Inchangé : 304, sans le contenu.
+    let (s, tag2, _, len) = conditional(&app, "/remote/main.dart.js", Some(&tag)).await;
+    assert_eq!(s, StatusCode::NOT_MODIFIED);
+    assert_eq!(tag2, tag);
+    assert_eq!(len, 0);
+
+    // Nouveau build : nouvel ETag, le fichier est renvoyé.
+    let file = app.dir.path().join("remote-web/main.dart.js");
+    std::fs::write(&file, "js(2);").unwrap();
+    let (s, tag3, _, len) = conditional(&app, "/remote/main.dart.js", Some(&tag)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_ne!(tag3, tag);
+    assert_eq!(len, "js(2);".len());
+}
+
 #[tokio::test]
 async fn sans_build_la_page_le_dit() {
     let app = TestApp::new();

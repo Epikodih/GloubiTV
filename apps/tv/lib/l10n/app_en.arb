@@ -399,5 +399,13 @@
   "boxOffice": "Box office: {amount}",
   "extraAwards": "Awards",
   "extraBoxOffice": "Box office",
-  "extraCertification": "Rating"
+  "extraCertification": "Rating",
+  "settingHelpScan": "No key yet? Scan this code with your phone to get one:",
+  "readMore": "Read more",
+  "readLess": "Show less",
+  "extraOscars": "{count, plural, =1{1 Oscar} other{{count} Oscars}}",
+  "extraOscarNominations": "{count, plural, =1{Nominated for 1 Oscar} other{Nominated for {count} Oscars}}",
+  "extraWins": "{count, plural, =1{1 win} other{{count} wins}}",
+  "extraNominations": "{count, plural, =1{1 nomination} other{{count} nominations}}",
+  "extraBoxOfficeUs": "${amount}M (US)"
 }

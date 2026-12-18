@@ -461,4 +461,52 @@ void main() {
       expect(focusedLabel(), isNotNull, reason: 'un élément a le focus');
     });
   });
+
+  testWidgets(
+      'barre de musique flottante : les cartes passent dessous, la '
+      'dernière rangée remonte au-dessus', (tester) async {
+    const bar = 92.0; // place réservée par la barre (MediaQuery.padding)
+    backend.on('GET', '/api/media', (_) {
+      final base = readFixture('media/list.json') as Map<String, dynamic>;
+      final one = (base['items'] as List).first as Map<String, dynamic>;
+      final items = [
+        for (var i = 1; i <= 40; i++)
+          {...one, 'id': i, 'kind': 'movie', 'title': 'Film $i'},
+      ];
+      return (200, {...base, 'items': items, 'total': items.length});
+    });
+    await pumpTv(
+      tester,
+      LibraryScreen(
+        api: Api(fixtureClient(backend).http),
+        profile: marc,
+        onChangeProfile: () {},
+        onBackToPairing: () {},
+      ),
+      wrap: (child) => Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(padding: const EdgeInsets.only(bottom: bar)),
+          child: child,
+        ),
+      ),
+    );
+    await settle(tester);
+    await open(tester, LibrarySection.movies);
+
+    // La zone qui défile descend sous la barre (pas de bande vide).
+    final grid = find
+        .ancestor(
+            of: find.byKey(const ValueKey('media-1')),
+            matching: find.byType(Scrollable))
+        .first;
+    final barTop = 1080 - AppSpacing.overscanV - bar + AppSpacing.sm;
+    expect(tester.getRect(grid).bottom, greaterThan(barTop));
+
+    // Tout en bas : la dernière carte finit au-dessus de la barre.
+    await tester.drag(grid, const Offset(0, -20000));
+    await settle(tester);
+    expect(tester.getRect(find.byKey(const ValueKey('media-40'))).bottom,
+        lessThanOrEqualTo(barTop));
+  });
 }

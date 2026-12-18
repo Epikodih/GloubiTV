@@ -10,6 +10,7 @@ import 'package:epikodi_remote/locale.dart';
 import 'package:epikodi_remote/remote/remote_events.dart';
 import 'package:epikodi_remote/remote/tv_commands.dart';
 import 'package:epikodi_remote/storage/remote_store.dart';
+import 'package:epikodi_remote/theme_sync.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,6 +143,9 @@ Future<void> pumpRemote(
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   remoteLocale.value = null;
   addTearDown(() => remoteLocale.value = null);
+  // Thème : celui de base au départ de chaque test.
+  themeSync.reset();
+  addTearDown(themeSync.reset);
 
   await tester.pumpWidget(GloubiRemoteApp(
     deps: world.deps,

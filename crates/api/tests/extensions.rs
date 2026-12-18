@@ -123,12 +123,59 @@ async fn source_reservee_aux_profils_sans_restriction() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn vignettes_relayees_seulement_vers_les_domaines_de_la_source() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    install(
+        &app,
+        &r,
+        "extensions/archive",
+        json!(["network", "storage"]),
+    )
+    .await;
+    let img = |url: &str| {
+        format!(
+            "/api/extensions/tv.gloubi.archive/image?url={}",
+            url.replace(':', "%3A").replace('/', "%2F")
+        )
+    };
+    // Un autre site que ceux déclarés : refusé, sans requête.
+    let (s, b) = app.get(&img("https://exemple.com/a.jpg"), &r).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "{b}");
+    assert_eq!(b["error"]["code"], "image_unavailable");
+    // Ni http en clair, ni fichier local.
+    let (s, _) = app.get(&img("http://archive.org/a.jpg"), &r).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = app.get(&img("file:///etc/passwd"), &r).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    // Une extension inconnue ou qui n'est pas une source : rien.
+    let (s, _) = app
+        .get(
+            "/api/extensions/tv.gloubi.omdb/image?url=https%3A%2F%2Farchive.org%2Fa",
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // Un enfant : non.
+    app.create_profile(&r, "Léa", 8, true).await;
+    let (s, _) = app
+        .get(&img("https://archive.org/services/img/x"), &r)
+        .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn secret_jamais_renvoye_et_reglage_type() {
     let app = TestApp::new();
     let r = admin(&app).await;
     let e = install(&app, &r, "extensions/omdb", json!(["network", "storage"])).await;
     assert_eq!(e["settings"]["api_key"], "");
     assert_eq!(e["settings_schema"][0]["type"], "secret");
+    // Où obtenir la clé : un lien que les apps proposent.
+    assert_eq!(
+        e["settings_schema"][0]["help_url"],
+        "https://www.omdbapi.com/apikey.aspx"
+    );
     assert_eq!(e["domains"], json!(["omdbapi.com", "media-amazon.com"]));
     let (_, e) = app
         .patch(
@@ -220,4 +267,62 @@ async fn themes_valides_et_fichiers_proteges() {
         .patch("/api/me/preferences", json!({"theme": "alternative"}), &r)
         .await;
     assert_eq!(s, StatusCode::OK, "{b}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cle_d_api_donnee_les_films_sont_recherches_de_nouveau() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    // Une source (Archive) réglée : pas de scan.
+    install(
+        &app,
+        &r,
+        "extensions/archive",
+        json!(["network", "storage"]),
+    )
+    .await;
+    let (_, scan) = app.get("/api/library/scan", &r).await;
+    assert!(scan["started_at"].is_null(), "{scan}");
+
+    // OMDb installée, puis sa clé : les médias non identifiés sont
+    // cherchés de nouveau (scan, puis enrichissement) sans attendre.
+    install(&app, &r, "extensions/omdb", json!(["network", "storage"])).await;
+    let (_, first) = app.get("/api/library/scan", &r).await;
+    assert!(!first["started_at"].is_null(), "{first}");
+    wait_scan(&app, &r).await;
+    app.advance(60);
+    let (s, _) = app
+        .patch(
+            "/api/extensions/tv.gloubi.omdb",
+            json!({"settings": {"api_key": "abc123"}}),
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, again) = app.get("/api/library/scan", &r).await;
+    assert_ne!(again["started_at"], first["started_at"], "{again}");
+    wait_scan(&app, &r).await;
+
+    // Désactiver ne relance rien.
+    let (_, before) = app.get("/api/library/scan", &r).await;
+    app.advance(60);
+    app.patch(
+        "/api/extensions/tv.gloubi.omdb",
+        json!({"enabled": false}),
+        &r,
+    )
+    .await;
+    let (_, after) = app.get("/api/library/scan", &r).await;
+    assert_eq!(after["started_at"], before["started_at"]);
+}
+
+async fn wait_scan(app: &TestApp, r: &Who) {
+    for _ in 0..200 {
+        let (_, s) = app.get("/api/library/scan", r).await;
+        if s["running"] == false {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("le scan ne finit pas");
 }

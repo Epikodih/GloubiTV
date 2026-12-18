@@ -9,7 +9,10 @@ import '../../theme.dart';
 import '../../widgets/buttons.dart';
 import '../playback/playback_controller.dart';
 import 'library_api.dart';
+import 'media_card.dart';
+import 'media_page.dart' show playOrAsk;
 import 'media_tile.dart';
+import 'online_view.dart';
 
 /// Catégories de la médiathèque, dans l'ordre des onglets.
 enum LibraryTab {
@@ -18,6 +21,9 @@ enum LibraryTab {
   series,
   music,
   podcasts,
+
+  /// Sources en ligne des extensions (Internet Archive…).
+  online,
   favorites,
   watchlist;
 
@@ -29,7 +35,7 @@ enum LibraryTab {
         series => 'series',
         music => 'artist,album,track',
         podcasts => 'podcast',
-        favorites || watchlist => null,
+        online || favorites || watchlist => null,
       };
 
   /// Liste du profil (`list`), pour Favoris et Ma liste.
@@ -48,6 +54,7 @@ enum LibraryTab {
         series => l10n.tabSeries,
         music => l10n.tabMusic,
         podcasts => l10n.tabPodcasts,
+        online => l10n.tabOnline,
         favorites => l10n.tabFavorites,
         watchlist => l10n.tabWatchlist,
       };
@@ -144,23 +151,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
               // Champ sobre : fin contour, rien qui brille.
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
                 borderSide: BorderSide(color: AppColors.surfaceHigh),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
                 borderSide: BorderSide(color: AppColors.surfaceHigh),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppColors.textMuted),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                borderSide: BorderSide(color: AppColors.primary, width: 2),
               ),
               hintText: l10n.searchHint,
               hintStyle: RemoteText.muted,
               labelText: l10n.searchLabel,
               floatingLabelBehavior: FloatingLabelBehavior.never,
-              prefixIcon:
-                  Icon(Icons.search_rounded, color: AppColors.textMuted),
+              prefixIcon: Icon(Icons.search_rounded, color: AppColors.primary),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
@@ -192,19 +198,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     for (final t in LibraryTab.values)
                       t == LibraryTab.home
                           ? const _HomeView()
-                          : t == LibraryTab.music
-                              ? const _MusicView()
-                              : MediaListView(
-                                  // Musique : le niveau du haut seulement
-                                  // (artistes, albums et morceaux sans artiste),
-                                  // le reste s'ouvre en page, comme sur la TV.
-                                  load: (api) => api.list(
-                                      kind: t.kinds,
-                                      topLevel: t == LibraryTab.music,
-                                      userList: t.userList),
-                                  emptyText: l10n.emptyCategory,
-                                  grouped: t.grouped,
-                                ),
+                          : t == LibraryTab.online
+                              ? const OnlineView()
+                              : t == LibraryTab.music
+                                  ? const _MusicView()
+                                  : MediaListView(
+                                      // Musique : le niveau du haut seulement
+                                      // (artistes, albums et morceaux sans artiste),
+                                      // le reste s'ouvre en page, comme sur la TV.
+                                      load: (api) => api.list(
+                                          kind: t.kinds,
+                                          topLevel: t == LibraryTab.music,
+                                          userList: t.userList),
+                                      emptyText: l10n.emptyCategory,
+                                      grouped: t.grouped,
+                                    ),
                   ],
                 ),
         ),
@@ -264,9 +272,9 @@ class _KeyboardShieldBar extends StatelessWidget
       KeyboardShield(focus: focus, child: child);
 }
 
-/// Catégories en pastilles sobres : celle choisie est pleine (claire, texte
-/// sombre), les autres juste cernées. Suit le DefaultTabController (la
-/// TabBarView glisse avec).
+/// Catégories en pastilles aux couleurs du thème : celle choisie est
+/// remplie du dégradé du thème, les autres posées sur la surface. Suit le
+/// DefaultTabController (la TabBarView glisse avec).
 class _CategoryBar extends StatelessWidget implements PreferredSizeWidget {
   const _CategoryBar();
 
@@ -309,23 +317,30 @@ class _CategoryBar extends StatelessWidget implements PreferredSizeWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
-                      color: selected ? AppColors.text : Colors.transparent,
+                      // Toujours un dégradé (uni pour les autres) : un
+                      // dégradé et une couleur ne s'animent pas l'un vers
+                      // l'autre (erreur pendant le changement d'onglet).
+                      gradient: selected
+                          ? AppBrand.gradient
+                          : LinearGradient(colors: [
+                              AppColors.surface.withValues(alpha: 0.8),
+                              AppColors.surface.withValues(alpha: 0.8),
+                            ]),
                       shape: StadiumBorder(
                         side: BorderSide(
                             color: selected
-                                ? AppColors.text
+                                ? Colors.transparent
                                 : AppColors.surfaceHigh),
                       ),
                     ),
                     child: Text(
                       t.label(l10n),
                       style: TextStyle(
+                        fontFamily: AppText.fontFamily,
                         fontSize: 14,
                         fontWeight:
                             selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected
-                            ? AppColors.background
-                            : AppColors.textMuted,
+                        color: selected ? AppColors.onPrimary : AppColors.text,
                       ),
                     ),
                   ),
@@ -436,11 +451,12 @@ class _SortChip extends StatelessWidget {
         button: true,
         selected: selected,
         child: Material(
-          color: selected ? AppColors.surfaceHigh : Colors.transparent,
+          color: selected
+              ? AppColors.primary.withValues(alpha: 0.18)
+              : Colors.transparent,
           shape: StadiumBorder(
               side: BorderSide(
-                  color:
-                      selected ? AppColors.textMuted : AppColors.surfaceHigh)),
+                  color: selected ? AppColors.primary : AppColors.surfaceHigh)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -448,9 +464,10 @@ class _SortChip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               child: Text(label,
                   style: TextStyle(
+                    fontFamily: AppText.fontFamily,
                     fontSize: 13,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? AppColors.text : AppColors.textMuted,
+                    color: selected ? AppColors.primary : AppColors.textMuted,
                   )),
             ),
           ),
@@ -487,7 +504,9 @@ class _MediaListViewState extends State<MediaListView> {
 
   Future<void> _reload() async {
     final f = widget.load(PlaybackScope.apiOf(context));
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     await f.catchError((_) => <Media>[]);
   }
 
@@ -514,23 +533,48 @@ class _MediaListViewState extends State<MediaListView> {
           final k = '${m['kind']}';
           if (!kinds.contains(k)) kinds.add(k);
         }
+        // Une section par type (si demandé), sinon un seul bloc.
+        final groups = widget.grouped && kinds.length > 1
+            ? [
+                for (final k in kinds)
+                  (
+                    title: _plural(l10n, k),
+                    items: items.where((m) => m['kind'] == k).toList(),
+                  ),
+              ]
+            : [(title: null, items: items)];
         return RefreshIndicator(
           onRefresh: _reload,
-          child: ListView(
-            children: [
-              if (widget.grouped && kinds.length > 1)
-                for (final k in kinds) ...[
-                  SectionTitle(_plural(l10n, k)),
-                  for (final m in items.where((m) => m['kind'] == k))
-                    _tile(context, m),
-                ]
-              else
-                for (final m in items) _tile(context, m),
-            ],
+          child: LayoutBuilder(
+            builder: (context, c) => CustomScrollView(
+              slivers: [
+                for (final g in groups) ...[
+                  if (g.title != null)
+                    SliverToBoxAdapter(child: SectionTitle(g.title!)),
+                  ..._block(context, g.items, c.maxWidth),
+                ],
+                const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSpacing.lg)),
+              ],
+            ),
           ),
         );
       },
     );
+  }
+
+  /// Affiches en grille (films, séries, albums…), lignes pour ce qui se
+  /// lit d'un geste (morceaux, épisodes).
+  List<Widget> _block(BuildContext context, List<Media> items, double width) {
+    final posters = items.where((m) => isPosterKind(m['kind'] as String?));
+    final rows = items.where((m) => !isPosterKind(m['kind'] as String?));
+    return [
+      if (posters.isNotEmpty) MediaGrid(items: posters.toList(), width: width),
+      if (rows.isNotEmpty)
+        SliverList.list(children: [
+          for (final m in rows) _tile(context, m),
+        ]),
+    ];
   }
 
   Widget _tile(BuildContext context, Media m) => MediaTile(
@@ -542,20 +586,10 @@ class _MediaListViewState extends State<MediaListView> {
       );
 }
 
-/// Lit [m] sur la TV tout de suite.
-Future<void> playNow(BuildContext context, Media m) {
-  final l10n = AppLocalizations.of(context)!;
-  final api = PlaybackScope.apiOf(context);
-  final playback = PlaybackScope.read(context);
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  return api.play(m['id']).then((res) {
-    playback.apply(res);
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.playingOnTv)));
-  }, onError: (Object e) {
-    messenger?.showSnackBar(SnackBar(
-        content: Text(e is ApiException ? e.message : l10n.playRequestError)));
-  });
-}
+/// Lit [m] sur la TV (en demandant d'abord si des éléments attendent dans
+/// la file).
+Future<void> playNow(BuildContext context, Media m) =>
+    playOrAsk(context, m['id'] as Object);
 
 String _plural(AppLocalizations l10n, String kind) => switch (kind) {
       'movie' => l10n.tabMovies,
@@ -569,71 +603,41 @@ String _plural(AppLocalizations l10n, String kind) => switch (kind) {
       _ => kind,
     };
 
-/// Accueil : reprendre la lecture, puis les derniers ajouts.
-class _HomeView extends StatelessWidget {
+/// Accueil, comme sur la TV : « Reprendre » (affiches avec progression),
+/// les derniers ajouts et les favoris, en rangées qui glissent.
+class _HomeView extends StatefulWidget {
   const _HomeView();
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return _SectionedList(
-      load: (api) async {
-        final home = await api.home();
-        final resume = [
-          for (final c in home['continue_watching'] as List? ?? const [])
-            if (c is Map && c['media'] is Map<String, dynamic>)
-              {...c['media'] as Map<String, dynamic>, '_section': 'resume'},
-        ];
-        final recent = [
-          for (final m in home['recently_added'] as List? ?? const [])
-            if (m is Map<String, dynamic>) {...m, '_section': 'recent'},
-        ];
-        return [...resume, ...recent];
-      },
-      emptyText: l10n.noMediaYet,
-      // L'accueil range par section (`_section`), pas par type.
-      titles: {
-        'resume': l10n.homeResume,
-        'recent': l10n.homeRecent,
-      },
-    );
-  }
+  State<_HomeView> createState() => _HomeViewState();
 }
 
-class _SectionedList extends StatefulWidget {
-  const _SectionedList({
-    required this.load,
-    required this.emptyText,
-    required this.titles,
-  });
-
-  final Future<List<Media>> Function(LibraryApi api) load;
-  final String emptyText;
-  final Map<String, String> titles;
-
-  @override
-  State<_SectionedList> createState() => _SectionedListState();
-}
-
-class _SectionedListState extends State<_SectionedList> {
-  Future<List<Media>>? _future;
+class _HomeViewState extends State<_HomeView> {
+  Future<Map<String, dynamic>>? _future;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= widget.load(PlaybackScope.apiOf(context));
+    _future ??= PlaybackScope.apiOf(context).home();
   }
 
   Future<void> _reload() async {
-    final f = widget.load(PlaybackScope.apiOf(context));
-    setState(() => _future = f);
-    await f.catchError((_) => <Media>[]);
+    final f = PlaybackScope.apiOf(context).home();
+    setState(() {
+      _future = f;
+    });
+    await f.catchError((_) => <String, dynamic>{});
   }
+
+  static List<Media> _media(Object? list) => [
+        for (final m in list as List? ?? const [])
+          if (m is Map<String, dynamic>) m,
+      ];
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return FutureBuilder<List<Media>>(
+    return FutureBuilder<Map<String, dynamic>>(
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
@@ -646,23 +650,63 @@ class _SectionedListState extends State<_SectionedList> {
             onRetry: _reload,
           );
         }
-        final items = snap.data ?? const [];
-        if (items.isEmpty) return _Message(text: widget.emptyText);
+        final home = snap.data ?? const {};
+        final resume = [
+          for (final c in home['continue_watching'] as List? ?? const [])
+            if (c is Map && c['media'] is Map<String, dynamic>)
+              (
+                media: c['media'] as Map<String, dynamic>,
+                progress: _progress(c),
+              ),
+        ];
+        final recent = _media(home['recently_added']);
+        final favorites = _media(home['favorites']);
+        if (resume.isEmpty && recent.isEmpty && favorites.isEmpty) {
+          return _Message(text: l10n.noMediaYet);
+        }
+        const width = 118.0;
         return RefreshIndicator(
           onRefresh: _reload,
           child: ListView(
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             children: [
-              for (final s in widget.titles.entries)
-                if (items.any((m) => m['_section'] == s.key)) ...[
-                  SectionTitle(s.value),
-                  for (final m in items.where((m) => m['_section'] == s.key))
-                    MediaTile(item: m),
-                ],
+              if (resume.isNotEmpty) ...[
+                SectionTitle(l10n.homeResume),
+                SizedBox(
+                  height: ResumeCard.heightFor(width) + 8,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                    itemCount: resume.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, i) => ResumeCard(
+                      item: resume[i].media,
+                      progress: resume[i].progress,
+                      width: width,
+                    ),
+                  ),
+                ),
+              ],
+              if (recent.isNotEmpty)
+                MediaRow(title: l10n.homeRecent, items: recent),
+              if (favorites.isNotEmpty)
+                MediaRow(title: l10n.tabFavorites, items: favorites),
             ],
           ),
         );
       },
     );
+  }
+
+  /// Avancement d'une reprise (0 à 1), si la durée est connue.
+  static double? _progress(Map c) {
+    final p = c['progress'];
+    final m = c['media'];
+    final at = p is Map ? p['position_s'] : null;
+    final total = m is Map ? m['duration_s'] : null;
+    if (at is! num || total is! num || total <= 0) return null;
+    return at / total;
   }
 }
 

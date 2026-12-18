@@ -159,19 +159,7 @@ class _QueueViewState extends State<QueueView> {
                 : items.isEmpty
                     ? Center(
                         child: Text(l10n.queueEmpty, style: RemoteText.muted))
-                    : ListView(
-                        children: [
-                          for (final item in items)
-                            _QueueTile(
-                              item: item,
-                              current: item['id'] == current,
-                              onPlay: () =>
-                                  _run(() => _api.playQueueItem(item['id'])),
-                              onRemove: () =>
-                                  _run(() => _api.removeFromQueue(item['id'])),
-                            ),
-                        ],
-                      ),
+                    : _list(l10n, items, current),
           ),
         ],
       ),
@@ -179,16 +167,89 @@ class _QueueViewState extends State<QueueView> {
   }
 }
 
+extension on _QueueViewState {
+  /// Comme le lecteur de l'iPhone : le morceau en cours en haut, puis ce
+  /// qui suit ; l'historique (déjà lu) est au-dessus, on remonte pour le
+  /// voir.
+  Widget _list(AppLocalizations l10n, List<Map<String, dynamic>> items,
+      Object? current) {
+    final at = items.indexWhere((i) => i['id'] == current);
+    final history =
+        at < 0 ? const <Map<String, dynamic>>[] : items.sublist(0, at);
+    final upcoming = at < 0 ? items : items.sublist(at + 1);
+    Widget tile(Map<String, dynamic> item, {bool past = false}) => _QueueTile(
+          item: item,
+          current: item['id'] == current,
+          past: past,
+          onPlay: () => _run(() => _api.playQueueItem(item['id'])),
+          onRemove: () => _run(() => _api.removeFromQueue(item['id'])),
+        );
+    const center = ValueKey('queue-now');
+    return CustomScrollView(
+      key: const ValueKey('queue-list'),
+      center: center,
+      slivers: [
+        // Au-dessus du centre, la liste se construit vers le haut : le plus
+        // récent juste au-dessus du morceau en cours.
+        if (history.isNotEmpty) ...[
+          SliverList.list(children: [
+            for (final item in history.reversed) tile(item, past: true),
+            _SectionLabel(l10n.queueHistory,
+                key: const ValueKey('queue-history'),
+                icon: Icons.history_rounded),
+          ]),
+        ],
+        SliverList.list(key: center, children: [
+          if (at >= 0) tile(items[at]),
+          if (upcoming.isNotEmpty)
+            _SectionLabel(l10n.queueUpNext,
+                key: const ValueKey('queue-up-next'),
+                icon: Icons.queue_music_rounded),
+          for (final item in upcoming) tile(item),
+        ]),
+        // De la place sous la fin : le morceau en cours peut rester en haut.
+        const SliverFillRemaining(hasScrollBody: false, child: SizedBox()),
+      ],
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text, {super.key, required this.icon});
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.xs),
+          child: Row(children: [
+            Icon(icon, size: 18, color: AppColors.textMuted),
+            const SizedBox(width: 6),
+            Text(text,
+                style: RemoteText.muted.copyWith(fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
+}
+
 class _QueueTile extends StatelessWidget {
   const _QueueTile({
     required this.item,
     required this.current,
+    this.past = false,
     required this.onPlay,
     required this.onRemove,
   });
 
   final Map<String, dynamic> item;
   final bool current;
+
+  /// Déjà lu (historique) : en retrait.
+  final bool past;
   final VoidCallback onPlay;
   final VoidCallback onRemove;
 
@@ -198,7 +259,7 @@ class _QueueTile extends StatelessWidget {
     final api = PlaybackScope.apiOf(context);
     final media = (item['media'] as Map?)?.cast<String, dynamic>() ?? const {};
     final title = '${media['title'] ?? ''}';
-    return ListTile(
+    final tile = ListTile(
       key: ValueKey('queue-${item['id']}'),
       minTileHeight: 64,
       selected: current,
@@ -227,6 +288,7 @@ class _QueueTile extends StatelessWidget {
         icon: const Icon(Icons.remove_circle_outline_rounded),
       ),
     );
+    return past ? Opacity(opacity: 0.6, child: tile) : tile;
   }
 }
 

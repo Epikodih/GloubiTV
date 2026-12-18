@@ -1,12 +1,16 @@
 //! Enrichissement automatique : affiche, résumé, casting, genres, note...
 //!
 //! - Un média `manual` n'est jamais écrasé.
-//! - Fournisseur injoignable (hors connexion) : on s'arrête sans rien casser,
-//!   le média reste `unmatched` et sera retenté au prochain scan.
+//! - Fournisseur injoignable (hors connexion, limite de requêtes) : il est
+//!   mis de côté pour le reste du passage, les autres continuent (MusicBrainz
+//!   saturé ne bloque pas les films). Les médias qu'il devait traiter restent
+//!   `unmatched` et seront retentés au prochain scan. Tous injoignables : on
+//!   s'arrête sans rien casser.
 //! - Les images sont téléchargées dans le cache local (consultable hors ligne).
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use epikodi_domain::media::{MatchStatus, Media, MediaKind, MediaPatch};
 use epikodi_domain::ports::{
@@ -20,7 +24,7 @@ use epikodi_domain::{DomainError, DomainResult, Id};
 pub struct EnrichReport {
     pub enriched: u64,
     pub not_found: u64,
-    /// Fournisseur indisponible : arrêt anticipé (mode hors ligne).
+    /// Au moins un fournisseur indisponible pendant le passage.
     pub offline: bool,
 }
 
@@ -29,6 +33,8 @@ pub struct Enricher<'a, R: MediaRepo + LibraryRepo + ?Sized> {
     providers: &'a [Arc<dyn MetadataProvider>],
     images: &'a dyn ImageCache,
     cancel: Option<&'a AtomicBool>,
+    /// Fournisseurs injoignables, mis de côté jusqu'à la fin du passage.
+    down: Mutex<HashSet<String>>,
 }
 
 impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
@@ -42,6 +48,7 @@ impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
             providers,
             images,
             cancel: None,
+            down: Mutex::new(HashSet::new()),
         }
     }
 
@@ -61,10 +68,15 @@ impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
             match self.enrich(&media) {
                 Ok(true) => report.enriched += 1,
                 Ok(false) => report.not_found += 1,
-                Err(EnrichError::Offline(e)) => {
-                    tracing::info!("enrichissement interrompu (hors ligne ?) : {e}");
+                // Ses fournisseurs sont injoignables : il attendra le
+                // prochain scan ; les autres médias continuent.
+                Err(EnrichError::Offline(_)) => {
                     report.offline = true;
-                    break;
+                    report.not_found += 1;
+                    if self.all_down() {
+                        tracing::info!("enrichissement interrompu : aucun fournisseur joignable");
+                        break;
+                    }
                 }
                 Err(EnrichError::Domain(e)) => return Err(e),
             }
@@ -78,21 +90,36 @@ impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
             return Ok(false);
         }
         let query = query_for(self.repo, media)?;
+        // Dernière panne vue, si aucun fournisseur n'a pu répondre.
+        let mut offline: Option<String> = None;
+        let mut asked = false;
         for provider in self.providers.iter().filter(|p| p.supports(media.kind)) {
+            if self.is_down(provider.name()) {
+                offline.get_or_insert_with(|| format!("{} injoignable", provider.name()));
+                continue;
+            }
             let candidates = match provider.search(&query) {
                 Ok(c) => c,
-                Err(MetadataError::Unavailable(e)) => return Err(EnrichError::Offline(e)),
+                Err(MetadataError::Unavailable(e)) => {
+                    offline = Some(self.set_down(provider.name(), e));
+                    continue;
+                }
                 Err(e) => {
                     tracing::debug!(provider = provider.name(), "recherche : {e}");
+                    asked = true;
                     continue;
                 }
             };
+            asked = true;
             let Some(best) = best_candidate(&candidates, &query) else {
                 continue;
             };
             let record = match provider.fetch(best.kind, &best.external_id) {
                 Ok(r) => r,
-                Err(MetadataError::Unavailable(e)) => return Err(EnrichError::Offline(e)),
+                Err(MetadataError::Unavailable(e)) => {
+                    offline = Some(self.set_down(provider.name(), e));
+                    continue;
+                }
                 Err(_) => continue,
             };
             apply_record(
@@ -105,7 +132,33 @@ impl<'a, R: MediaRepo + LibraryRepo + ?Sized> Enricher<'a, R> {
             )?;
             return Ok(true);
         }
-        Ok(false)
+        match offline {
+            // Personne n'a pu chercher : à retenter, pas « introuvable ».
+            Some(e) if !asked => Err(EnrichError::Offline(e)),
+            _ => Ok(false),
+        }
+    }
+
+    fn is_down(&self, name: &str) -> bool {
+        self.down.lock().is_ok_and(|d| d.contains(name))
+    }
+
+    /// Met [name] de côté jusqu'à la fin du passage ; renvoie la panne.
+    fn set_down(&self, name: &str, e: String) -> String {
+        tracing::info!(
+            provider = name,
+            "fournisseur injoignable, mis de côté : {e}"
+        );
+        if let Ok(mut d) = self.down.lock() {
+            d.insert(name.to_string());
+        }
+        e
+    }
+
+    fn all_down(&self) -> bool {
+        self.down
+            .lock()
+            .is_ok_and(|d| self.providers.iter().all(|p| d.contains(p.name())))
     }
 }
 
@@ -323,6 +376,111 @@ mod tests {
         assert_eq!(
             store.get_media(id).unwrap().unwrap().title,
             "Sintel ma version"
+        );
+    }
+
+    /// Fournisseur toujours injoignable (MusicBrainz saturé : HTTP 503).
+    struct Down {
+        kind: MediaKind,
+        calls: std::sync::atomic::AtomicU32,
+    }
+
+    impl MetadataProvider for Down {
+        fn name(&self) -> &str {
+            "down"
+        }
+        fn supports(&self, kind: MediaKind) -> bool {
+            kind == self.kind
+        }
+        fn search(&self, _: &MetadataQuery) -> Result<Vec<MetadataCandidate>, MetadataError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(MetadataError::Unavailable("HTTP 503".into()))
+        }
+        fn fetch(&self, _: MediaKind, _: &str) -> Result<MetadataRecord, MetadataError> {
+            Err(MetadataError::Unavailable("HTTP 503".into()))
+        }
+        fn fetch_image(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+            Err(MetadataError::Unavailable("HTTP 503".into()))
+        }
+    }
+
+    fn unmatched(store: &Store, kind: MediaKind, title: &str) -> Id {
+        let id = insert_test_media(store, None, kind, title, None);
+        store
+            .patch_media(
+                id,
+                &MediaPatch {
+                    match_status: Some(MatchStatus::Unmatched),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        id
+    }
+
+    #[test]
+    fn un_fournisseur_sature_ne_bloque_pas_les_autres() {
+        let store = Store::in_memory();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = FsImageCache::new(dir.path());
+        let down = Arc::new(Down {
+            kind: MediaKind::Artist,
+            calls: Default::default(),
+        });
+        let providers: Vec<Arc<dyn MetadataProvider>> = vec![
+            down.clone(),
+            Arc::new(Fake {
+                offline: AtomicBool::new(false),
+            }),
+        ];
+        // Les artistes passent en premier : avant, le 503 arrêtait tout.
+        let a1 = unmatched(&store, MediaKind::Artist, "Artiste 1");
+        unmatched(&store, MediaKind::Artist, "Artiste 2");
+        let film = unmatched(&store, MediaKind::Movie, "sintel");
+        let r = Enricher::new(&store, &providers, &cache)
+            .enrich_unmatched(10)
+            .unwrap();
+        assert_eq!(r.enriched, 1, "le film est reconnu quand même");
+        assert!(r.offline);
+        assert_eq!(
+            store.get_media(film).unwrap().unwrap().match_status,
+            MatchStatus::Auto
+        );
+        assert_eq!(
+            down.calls.load(Ordering::SeqCst),
+            1,
+            "injoignable : plus sollicité pendant ce passage"
+        );
+        assert_eq!(
+            store.get_media(a1).unwrap().unwrap().match_status,
+            MatchStatus::Unmatched,
+            "retenté au prochain scan"
+        );
+    }
+
+    #[test]
+    fn le_suivant_prend_le_relais_pour_le_meme_media() {
+        let store = Store::in_memory();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = FsImageCache::new(dir.path());
+        // TMDB injoignable, OMDb (extension) répond.
+        let providers: Vec<Arc<dyn MetadataProvider>> = vec![
+            Arc::new(Down {
+                kind: MediaKind::Movie,
+                calls: Default::default(),
+            }),
+            Arc::new(Fake {
+                offline: AtomicBool::new(false),
+            }),
+        ];
+        let film = unmatched(&store, MediaKind::Movie, "sintel");
+        let r = Enricher::new(&store, &providers, &cache)
+            .enrich_unmatched(10)
+            .unwrap();
+        assert_eq!(r.enriched, 1);
+        assert_eq!(
+            store.get_media(film).unwrap().unwrap().match_status,
+            MatchStatus::Auto
         );
     }
 
