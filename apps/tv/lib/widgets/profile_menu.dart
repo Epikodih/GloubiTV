@@ -5,19 +5,23 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import 'pill_metrics.dart';
 import 'profile_avatar.dart';
+import '../window.dart';
 
 enum _ProfileMenuAction {
   profile,
+  queue,
   theme,
   extensions,
   settings,
   switchProfile,
-  pairing
+  pairing,
+  quit
 }
 
 /// Bouton du profil actif (avatar + nom + flèche). Un clic ouvre un panneau
 /// aligné sur le bord droit du bouton :
 ///  - « Profil »             -> [onProfile]
+///  - « File d'attente »     -> [onQueue]
 ///  - « Thème »              -> [onTheme] (absent si null)
 ///  - « Extensions »         -> [onExtensions] (absent si null : comptes
 ///                              restreints et invité)
@@ -25,6 +29,7 @@ enum _ProfileMenuAction {
 ///                              compte restreint)
 ///  - « Changer de profil »  -> [onSwitchProfile]
 ///  - « Appairage »          -> [onPairing]
+///  - « Quitter »            -> ferme l'application ([quitApp])
 /// Le menu est fermé avant l'appel du callback.
 class ProfileMenuButton extends StatefulWidget {
   const ProfileMenuButton({
@@ -33,6 +38,7 @@ class ProfileMenuButton extends StatefulWidget {
     required this.onProfile,
     required this.onSwitchProfile,
     required this.onPairing,
+    required this.onQueue,
     this.onSettings,
     this.onTheme,
     this.onExtensions,
@@ -43,6 +49,7 @@ class ProfileMenuButton extends StatefulWidget {
   final VoidCallback onProfile;
   final VoidCallback onSwitchProfile;
   final VoidCallback onPairing;
+  final VoidCallback onQueue;
   final VoidCallback? onSettings;
   final VoidCallback? onTheme;
   final VoidCallback? onExtensions;
@@ -90,6 +97,8 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
     switch (action) {
       case _ProfileMenuAction.profile:
         widget.onProfile();
+      case _ProfileMenuAction.queue:
+        widget.onQueue();
       case _ProfileMenuAction.theme:
         widget.onTheme?.call();
       case _ProfileMenuAction.extensions:
@@ -100,6 +109,8 @@ class _ProfileMenuButtonState extends State<ProfileMenuButton> {
         widget.onSwitchProfile();
       case _ProfileMenuAction.pairing:
         widget.onPairing();
+      case _ProfileMenuAction.quit:
+        quitApp();
       case null:
         break;
     }
@@ -198,11 +209,13 @@ class _MenuPanel extends StatelessWidget {
     // Le texte le plus long parmi les 3 lignes (change avec FR / EN).
     final labels = [
       l10n.profile,
+      l10n.queueTitle,
       if (theme) l10n.themeTitle,
       if (extensions) l10n.extensionsTitle,
       if (settings) l10n.settings,
       l10n.switchProfile,
       l10n.pairingButton,
+      l10n.quitApp,
     ];
     final longest = labels
         .map((t) => _textWidth(context, t, itemStyle))
@@ -300,6 +313,13 @@ class _MenuPanel extends StatelessWidget {
                                 autofocus: true,
                                 action: _ProfileMenuAction.profile,
                               ),
+                              const SizedBox(height: AppSpacing.xs),
+                              _MenuItem(
+                                key: const ValueKey('menu-queue'),
+                                icon: Icons.queue_music_rounded,
+                                text: l10n.queueTitle,
+                                action: _ProfileMenuAction.queue,
+                              ),
                               if (theme) ...[
                                 const SizedBox(height: AppSpacing.xs),
                                 _MenuItem(
@@ -336,6 +356,13 @@ class _MenuPanel extends StatelessWidget {
                                 text: l10n.pairingButton,
                                 action: _ProfileMenuAction.pairing,
                               ),
+                              const SizedBox(height: AppSpacing.xs),
+                              _MenuItem(
+                                key: const ValueKey('menu-quit'),
+                                icon: Icons.power_settings_new_rounded,
+                                text: l10n.quitApp,
+                                action: _ProfileMenuAction.quit,
+                              ),
                             ],
                           ),
                         ),
@@ -354,6 +381,7 @@ class _MenuPanel extends StatelessWidget {
 
 class _MenuItem extends StatelessWidget {
   const _MenuItem({
+    super.key,
     required this.icon,
     required this.text,
     required this.action,
@@ -370,6 +398,8 @@ class _MenuItem extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     return FocusableCard(
       autofocus: autofocus,
+      // Ligne aussi large que le menu : zoomée, ses bords seraient coupés.
+      focusScale: 1,
       borderRadius: AppRadius.md,
       onTap: () => Navigator.of(context).pop(action),
       semanticLabel: text,

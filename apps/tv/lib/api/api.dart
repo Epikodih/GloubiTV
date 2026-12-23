@@ -167,6 +167,60 @@ class Api {
     return items.whereType<Map<String, dynamic>>().toList();
   }
 
+  /// Médias commencés et pas finis, du plus récent au plus ancien
+  /// (`GET /api/media/continue`, vide pour un invité). Chacun garde sa
+  /// `progress` ; ceux à peine lancés (rien à reprendre) sont écartés.
+  ///
+  /// Un épisode reçoit aussi `card_title` (« S1 E2 · Ma série ») et, sans
+  /// image à lui, l'affiche de sa série : son titre seul ne dit pas d'où il
+  /// vient.
+  Future<List<Map<String, dynamic>>> fetchContinue() async {
+    final json =
+        await _client.get('/api/media/continue', query: {'limit': 100});
+    final started = [
+      for (final c in json['items'] as List? ?? const [])
+        if (c
+            case {
+              'media': final Map<String, dynamic> media,
+              'progress': {'resume_at_s': final num at} && final Map progress,
+            } when at > 0)
+          {...media, 'progress': progress},
+    ];
+    return Future.wait(started.map(_withParentTitle));
+  }
+
+  Future<Map<String, dynamic>> _withParentTitle(
+      Map<String, dynamic> media) async {
+    if (media['parent_id'] == null) return media;
+    try {
+      final detail = await fetchMediaDetail(media['id']);
+      final parents = (detail['ancestors'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (parents.isEmpty) return media;
+      final root = parents.first;
+      final season = parents
+          .where((p) => p['kind'] == 'season')
+          .map((p) => p['sort_number'])
+          .firstOrNull;
+      final n = media['sort_number'];
+      final number = [
+        if (season is num) 'S$season',
+        if (n is num) 'E$n',
+      ].join(' ');
+      return {
+        ...media,
+        'card_title': [
+          if (number.isNotEmpty) number,
+          '${root['title']}',
+        ].join(' · '),
+        'poster_url': media['poster_url'] ?? root['poster_url'],
+      };
+    } catch (_) {
+      return media; // son titre seul
+    }
+  }
+
   /// Fiche d'un média : champs de la liste, plus `overview`,
   /// `in_favorites` et `in_watchlist` (voir fixtures/media/get_response.json).
   Future<Map<String, dynamic>> fetchMediaDetail(Object id) =>
@@ -208,9 +262,16 @@ class Api {
   /// Relance le scan (en arrière-plan côté serveur) : seulement les dossiers
   /// [uris], ou **tous** les dossiers si [uris] est null ou vide (pas de corps).
   /// POST /api/sources/scan ; renvoie les dossiers dont le scan démarre.
-  Future<List<Map<String, dynamic>>> scanSources({List<String>? uris}) async {
+  /// [reset] : scan depuis zéro, la médiathèque est vidée puis tous les
+  /// dossiers sont rescannés (progression, favoris et playlists perdus).
+  Future<List<Map<String, dynamic>>> scanSources(
+      {List<String>? uris, bool reset = false}) async {
     final json = await _client.post('/api/sources/scan',
-        body: (uris == null || uris.isEmpty) ? null : {'uris': uris});
+        body: reset
+            ? {'reset': true}
+            : (uris == null || uris.isEmpty)
+                ? null
+                : {'uris': uris});
     final list = json['scanning'] as List? ?? const [];
     return list.whereType<Map<String, dynamic>>().toList();
   }
@@ -227,9 +288,27 @@ class Api {
   ///
   /// « Lire » lit dans l'ordre (`shuffle: false`, le mode aléatoire est
   /// coupé) ; [playShuffled] mélange.
-  Future<void> play(Object mediaId, {bool resume = true}) =>
-      _client.post('/api/player/play',
-          body: {'media_id': mediaId, 'resume': resume, 'shuffle': false});
+  /// [keepShuffle] : garde le mode aléatoire en cours, au lieu de le couper.
+  /// [replaceQueue] vide la suite de la file ; [currentNext] fait revenir le
+  /// média en cours juste après.
+  Future<void> play(Object mediaId,
+          {bool resume = true,
+          bool keepShuffle = false,
+          bool replaceQueue = false,
+          bool currentNext = false}) =>
+      _client.post('/api/player/play', body: {
+        'media_id': mediaId,
+        'resume': resume,
+        if (!keepShuffle) 'shuffle': false,
+        if (replaceQueue) 'replace_queue': true,
+        if (currentNext) 'current_next': true,
+      });
+
+  /// Ce que la TV lit (`now_playing` de `GET /api/player`), sinon `null`.
+  Future<Map<String, dynamic>?> nowPlaying() async {
+    final now = (await _client.get('/api/player'))['now_playing'];
+    return now is Map<String, dynamic> ? now : null;
+  }
 
   /// Ajoute [mediaId] (toutes ses feuilles : une série entière, un album)
   /// à la file du cœur : [next] juste après le média en cours (« Lire
@@ -240,10 +319,30 @@ class Api {
         'mode': next ? 'next' : 'append',
       });
 
+  /// File d'attente (`GET /api/queue`) : `items` dans l'ordre de lecture et
+  /// `current_item_id` ; ce qui précède est l'historique.
+  Future<Map<String, dynamic>> fetchQueue() => _client.get('/api/queue');
+
+  Future<void> playQueueItem(Object? itemId) =>
+      _client.post('/api/player/play', body: {'queue_item_id': itemId});
+
+  Future<void> removeFromQueue(Object? itemId) =>
+      _client.delete('/api/queue/$itemId');
+
+  Future<void> clearQueue() => _client.delete('/api/queue');
+
+  Future<void> setShuffle(bool enabled) => _client.post('/api/player/command',
+      body: {'action': 'shuffle', 'enabled': enabled});
+
   /// Lecture aléatoire : le cœur active le mélange et part d'un élément
   /// tiré au sort (`shuffle: true`).
-  Future<void> playShuffled(Object mediaId) => _client.post('/api/player/play',
-      body: {'media_id': mediaId, 'resume': false, 'shuffle': true});
+  Future<void> playShuffled(Object mediaId, {bool replaceQueue = false}) =>
+      _client.post('/api/player/play', body: {
+        'media_id': mediaId,
+        'resume': false,
+        'shuffle': true,
+        if (replaceQueue) 'replace_queue': true,
+      });
 
   // ------------------------------------------------- préférences, thèmes
 

@@ -142,6 +142,8 @@ pub fn check_source_uri(protocol: Protocol, uri: &str) -> DomainResult<()> {
 /// Extensions de fichiers vidéo reconnues.
 pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "wmv", "mpg", "mpeg", "ogv",
+    // Blu-ray (flux `.m2ts`) et caméscopes AVCHD (`.mts`).
+    "m2ts", "mts",
 ];
 /// Extensions de fichiers audio reconnues.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
@@ -198,6 +200,14 @@ mod tests {
         assert!(check_source_uri(Protocol::Smb, "smb://nas/films").is_ok());
         assert!(check_source_uri(Protocol::Smb, "file:///x").is_err());
         assert!(check_source_uri(Protocol::Local, "file://").is_err());
+    }
+
+    #[test]
+    fn blu_ray_et_avchd_reconnus() {
+        assert_eq!(media_extension("Film.2010.m2ts").as_deref(), Some("m2ts"));
+        assert_eq!(media_extension("00001.M2TS").as_deref(), Some("m2ts"));
+        assert_eq!(media_extension("vacances.MTS").as_deref(), Some("mts"));
+        assert_eq!(media_extension("notes.txt"), None);
     }
 
     #[test]

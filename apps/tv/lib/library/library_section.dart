@@ -7,6 +7,9 @@ import '../l10n/app_localizations.dart';
 enum LibrarySection {
   search,
   home,
+
+  /// Médias commencés et pas finis (`GET /api/media/continue`).
+  continueWatching,
   watchlist,
   favorites,
   movies,
@@ -35,7 +38,8 @@ enum LibrarySection {
       };
 
   /// Listes qui mélangent les types : chaque affiche porte l'icône du sien.
-  bool get mixesKinds => this == watchlist || this == favorites;
+  bool get mixesKinds =>
+      this == continueWatching || this == watchlist || this == favorites;
 
   /// Catégories (films, séries…), séparées des listes par un trait.
   bool get isCategory => kind != null;
@@ -43,6 +47,7 @@ enum LibrarySection {
   IconData get icon => switch (this) {
         search => Icons.search_rounded,
         home => Icons.home_rounded,
+        continueWatching => Icons.play_circle_rounded,
         watchlist => Icons.bookmark_rounded,
         favorites => Icons.favorite_rounded,
         movies => Icons.movie_rounded,
@@ -55,6 +60,7 @@ enum LibrarySection {
   String label(AppLocalizations l10n) => switch (this) {
         search => l10n.navSearch,
         home => l10n.navHome,
+        continueWatching => l10n.navContinue,
         watchlist => l10n.navWatchlist,
         favorites => l10n.navFavorites,
         movies => l10n.sectionMovies,
@@ -66,6 +72,7 @@ enum LibrarySection {
 
   /// Message quand la liste est vide.
   String emptyText(AppLocalizations l10n) => switch (this) {
+        continueWatching => l10n.emptyContinue,
         watchlist => l10n.emptyWatchlist,
         favorites => l10n.emptyFavorites,
         search => l10n.noResults,

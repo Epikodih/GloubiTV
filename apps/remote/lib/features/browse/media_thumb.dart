@@ -63,12 +63,23 @@ class MediaThumb extends StatelessWidget {
     final sq = square ?? isSquareKind(kind);
     final w = size;
     final h = sq ? size : size * 1.5;
+    // Sans affiche : un dégradé du thème avec l'icône du type.
     final placeholder = Container(
       width: w,
       height: h,
-      color: AppColors.surfaceHigh,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(AppColors.surfaceHigh, AppColors.primary, 0.35)!,
+            Color.lerp(AppColors.surface, AppColors.accent, 0.25)!,
+          ],
+        ),
+      ),
       alignment: Alignment.center,
-      child: Icon(kindIcon(kind), size: w * 0.45, color: AppColors.textMuted),
+      child: Icon(kindIcon(kind),
+          size: w * 0.45, color: AppColors.text.withValues(alpha: 0.75)),
     );
     return ExcludeSemantics(
       child: ClipRRect(

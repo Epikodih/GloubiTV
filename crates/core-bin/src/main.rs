@@ -1,5 +1,6 @@
 mod config;
 mod mdns;
+mod net;
 mod reset;
 mod wiring;
 
@@ -40,7 +41,8 @@ async fn main() {
         .server
         .host
         .clone()
-        .or_else(|| local_ip_address::local_ip().ok().map(|ip| ip.to_string()));
+        // Réseau local (Wi-Fi, Ethernet), pas un VPN ni un partage USB.
+        .or_else(net::lan_host);
     tracing::info!(?host, "adresse annoncée aux remotes");
 
     let state = wiring::app_state(&config, host.clone());

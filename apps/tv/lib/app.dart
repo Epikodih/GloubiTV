@@ -1,7 +1,6 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'config.dart';
 import 'l10n/app_localizations.dart';
@@ -10,6 +9,8 @@ import 'pairing/pairing_screen.dart';
 import 'player/server_player.dart';
 import 'remote/remote_keys.dart';
 import 'widgets/back_navigation.dart';
+import 'widgets/idle_cursor.dart';
+import 'widgets/quit_corner_button.dart';
 import 'theme/theme_controller.dart';
 import 'window.dart';
 
@@ -78,7 +79,7 @@ class _GloubiTvAppState extends State<GloubiTvApp> {
     }
     if (HardwareKeyboard.instance.isControlPressed &&
         key == LogicalKeyboardKey.keyQ) {
-      windowManager.close();
+      quitApp();
       return true;
     }
     if (escapeLeavesFullScreen && key == LogicalKeyboardKey.escape) {
@@ -98,7 +99,8 @@ class _GloubiTvAppState extends State<GloubiTvApp> {
           locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => AppUiScope(
+          builder: (context, child) => IdleCursor(
+              child: AppUiScope(
             settings: _settings,
             // Les flèches de la télécommande déplacent le focus de la TV.
             child: RemoteKeyListener(
@@ -112,11 +114,13 @@ class _GloubiTvAppState extends State<GloubiTvApp> {
                 // parcourt entièrement sans le téléphone.
                 child: BackNavigation(
                   navigator: _navigator,
-                  child: child ?? const SizedBox.shrink(),
+                  child: QuitCornerOverlay(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
-          ),
+          )),
           home: const PairingScreen(),
         ),
       );

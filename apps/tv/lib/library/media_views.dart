@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:design_system/design_system.dart';
 import 'package:epikodi_client/epikodi_client.dart' show ApiException;
 import 'package:flutter/material.dart';
@@ -108,7 +110,10 @@ class MediaGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const padding = EdgeInsets.all(AppSpacing.sm);
+    // En bas, la place de la barre de musique : la dernière rangée remonte
+    // au-dessus d'elle.
+    final padding = const EdgeInsets.all(AppSpacing.sm)
+        .copyWith(bottom: AppSpacing.sm + TvSafeArea.bottomBarInset(context));
     final grid = Wrap(
       spacing: AppSpacing.sm,
       runSpacing: AppSpacing.sm,
@@ -141,9 +146,13 @@ class MediaRows extends StatelessWidget {
     this.order,
     this.leading = const [],
     this.trailing = const [],
+    this.continueItems = const [],
   });
 
   final MediaList items;
+
+  /// Première rangée, « Continuer » : médias commencés, tous types mêlés.
+  final MediaList continueItems;
   final String baseUrl;
   final MediaOpener? onOpen;
 
@@ -175,18 +184,24 @@ class MediaRows extends StatelessWidget {
       ...titles.keys.where((k) => !(order?.contains(k) ?? false)),
     ];
     final rows = [
+      if (continueItems.isNotEmpty) (l10n.navContinue, continueItems),
       for (final kind in kinds)
         if (items.any((m) => m['kind'] == kind))
           (titles[kind]!, items.where((m) => m['kind'] == kind).toList()),
     ];
     return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: TvSafeArea.bottomBarInset(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ...leading,
           for (final (i, (title, list)) in rows.indexed)
             _MediaRow(
+              // La rangée « Continuer » peut apparaître : les autres gardent
+              // leur défilement et leur focus.
+              key: ValueKey('row-$title'),
               title: title,
+              showKind: identical(list, continueItems),
               items: list,
               baseUrl: baseUrl,
               autofocusFirst: autofocusFirst && i == 0,
@@ -201,7 +216,9 @@ class MediaRows extends StatelessWidget {
 
 class _MediaRow extends StatelessWidget {
   const _MediaRow({
+    super.key,
     required this.title,
+    required this.showKind,
     required this.items,
     required this.baseUrl,
     required this.autofocusFirst,
@@ -209,6 +226,9 @@ class _MediaRow extends StatelessWidget {
   });
 
   final String title;
+
+  /// Types mêlés : chaque affiche porte l'icône du sien.
+  final bool showKind;
   final MediaList items;
   final String baseUrl;
   final bool autofocusFirst;
@@ -217,9 +237,10 @@ class _MediaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    // Une rangée = un seul type : toutes ses affiches ont le même format.
-    final posterHeight =
-        posterSize(context, MediaFamily.of(items.first['kind'])).height;
+    // Un seul type par rangée, sauf « Continuer » : la plus haute affiche.
+    final posterHeight = items
+        .map((m) => posterSize(context, MediaFamily.of(m['kind'])).height)
+        .reduce(math.max);
     final labelHeight = scaler
         .scale((AppText.label.fontSize ?? 20) * (AppText.label.height ?? 1.4));
     // Affiche + marges de la carte + libellé + marge pour le halo de focus.
@@ -247,6 +268,7 @@ class _MediaRow extends StatelessWidget {
               key: ValueKey('media-${items[i]['id']}'),
               item: items[i],
               baseUrl: baseUrl,
+              showKind: showKind,
               autofocus: autofocusFirst && i == 0,
               onOpen: onOpen == null ? null : () => onOpen!(items[i]),
             ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // Fiche d'un média (popup) : infos, Lecture, favoris et « À regarder ».
 import 'package:design_system/design_system.dart';
 import 'package:epikodi_tv/api/api.dart';
@@ -14,6 +16,8 @@ Map<String, dynamic> get marc => Map<String, dynamic>.of(
 
 Map<String, dynamic> get detailFixture => Map<String, dynamic>.of(
     readFixture('media/get_response.json') as Map<String, dynamic>);
+
+WidgetTester? tester0;
 
 void main() {
   late FixtureBackend backend;
@@ -34,7 +38,9 @@ void main() {
 
   Future<void> pumpLibrary(WidgetTester tester,
       {Map<String, dynamic>? profile,
-      Size size = const Size(1920, 1080)}) async {
+      Size size = const Size(1920, 1080),
+      double barInset = 0,
+      bool reducedMotion = true}) async {
     await pumpTv(
       tester,
       LibraryScreen(
@@ -44,6 +50,17 @@ void main() {
         onBackToPairing: () {},
       ),
       size: size,
+      reducedMotion: reducedMotion,
+      // Barre de musique réduite : sa place en bas (MediaQuery.padding).
+      wrap: barInset == 0
+          ? null
+          : (child) => Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(padding: EdgeInsets.only(bottom: barInset)),
+                  child: child,
+                ),
+              ),
     );
     await settle(tester);
   }
@@ -88,6 +105,10 @@ void main() {
   test('durée : minutes, puis heures et minutes', () {
     expect(formatDuration(fr, 596), '10 min');
     expect(formatDuration(fr, 6000), '1 h 40 min');
+    // Son, ou moins d'une minute : à la seconde (jamais « 0 min »).
+    expect(formatDuration(fr, 12), '0:12');
+    expect(formatDuration(fr, 215, kind: 'track'), '3:35');
+    expect(formatDuration(fr, 3735, kind: 'album'), '1:02:15');
     expect(formatDuration(en, 3600), '1 h 0 min');
   });
 
@@ -342,10 +363,13 @@ void main() {
       expect(musicPoster.height, closeTo(musicPoster.width, 0.01),
           reason: 'pochette carrée');
       // Aucun vide sous l'affiche : la fiche = affiche + marges intérieures.
+      // Pochette carrée, plus basse que le texte (trois lignes de résumé,
+      // boutons) : la fiche prend la hauteur du texte, pas moins.
       const chrome = 2 * 32.0 + 4; // padding + bordure
       expect(movieCard.height, closeTo(moviePoster.height + chrome, 1));
-      expect(musicCard.height, closeTo(musicPoster.height + chrome, 1));
-      expect(musicCard.height, lessThan(movieCard.height));
+      expect(musicCard.height,
+          greaterThanOrEqualTo(musicPoster.height + chrome - 1));
+      expect(musicCard.height, lessThanOrEqualTo(movieCard.height));
     });
 
     testWidgets(
@@ -420,6 +444,368 @@ void main() {
       await tester.pumpAndSettle();
       expect(dialog(), findsNothing);
       expect(backend.calls('GET', '/api/media').length, before);
+    });
+
+    /// Ce que renvoie OMDb pour Pulp Fiction (fiche non identifiée).
+    Map<String, dynamic> pulpExtra() => {
+          'extension_id': 'tv.gloubi.omdb',
+          'provider': 'OMDb',
+          'overview': 'The lives of two mob hitmen, a boxer, a gangster and '
+              'his wife intertwine in four tales of violence and redemption.',
+          'ratings': [
+            {
+              'source': 'imdb',
+              'label': 'IMDb',
+              'display': '8,8/10',
+              'score_100': 88
+            },
+            {
+              'source': 'rotten_tomatoes',
+              'label': 'Rotten Tomatoes',
+              'display': '92 %',
+              'score_100': 92
+            },
+            {
+              'source': 'metacritic',
+              'label': 'Metacritic',
+              'display': '95/100',
+              'score_100': 95
+            },
+          ],
+          'awards': {'display': '1 Oscar · 69 prix · 73 nominations'},
+          'box_office': {'display': '107,9 M\$ (États-Unis)'},
+          'certification': {'system': 'US', 'code': 'R', 'min_age': 16},
+        };
+
+    for (final size in const [
+      Size(1815, 1052),
+      Size(1920, 1080),
+      Size(1280, 720),
+      Size(960, 540),
+    ]) {
+      testWidgets(
+          'notes OMDb, récompenses sur deux lignes : rien ne déborde '
+          '(${size.width.round()}×${size.height.round()})', (tester) async {
+        backend.on(
+            'GET',
+            '/api/media/{id}/extra',
+            (_) => (
+                  200,
+                  {
+                    'media_id': 2,
+                    'extra': [pulpExtra()]
+                  }
+                ));
+        final logs = <String>[];
+        final old = FlutterError.onError;
+        FlutterError.onError = (d) {
+          logs.add(d.toString());
+          old?.call(d);
+        };
+        addTearDown(() => FlutterError.onError = old);
+        await pumpLibrary(tester, size: size);
+        await tester.tap(find.byKey(const ValueKey('media-1')));
+        await settle(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('details-extra-tv.gloubi.omdb')),
+            findsOneWidget);
+        expect(tester.takeException(), isNull, reason: logs.join('\n'));
+        final card = tester.getRect(dialog());
+        expect(card.bottom, lessThanOrEqualTo(size.height));
+        // Tout sur une seule ligne de pastilles (qui défile si besoin) :
+        // rien n'est retiré, même sur un petit écran.
+        expect(find.text('92 %'), findsOneWidget);
+        expect(find.text(fr.extraAwards), findsOneWidget);
+        expect(find.text(fr.extraBoxOffice), findsOneWidget);
+        // Titre et boutons toujours dans la fiche.
+        final play = tester.getRect(action('play'));
+        expect(card.contains(play.bottomRight), isTrue);
+      });
+    }
+
+    testWidgets('pas de résumé : celui d\'OMDb, sinon « aucun résumé »',
+        (tester) async {
+      backend
+        ..on('GET', '/api/media/{id}',
+            (_) => (200, {...detailFixture, 'overview': null}))
+        ..on(
+            'GET',
+            '/api/media/{id}/extra',
+            (_) => (
+                  200,
+                  {
+                    'media_id': 2,
+                    'extra': [pulpExtra()]
+                  }
+                ));
+      await pumpLibrary(tester);
+      await openSintel(tester);
+      expect(inDialog(find.text(pulpExtra()['overview'] as String)),
+          findsOneWidget);
+      expect(inDialog(find.text(fr.noOverview)), findsNothing);
+    });
+
+    testWidgets(
+        'long résumé : trois lignes, « Lire la suite » à la télécommande',
+        (tester) async {
+      backend.on(
+          'GET',
+          '/api/media/{id}',
+          (_) => (
+                200,
+                {...detailFixture, 'overview': 'Une longue histoire. ' * 80}
+              ));
+      await pumpLibrary(tester);
+      await openSintel(tester);
+      Text overview() => tester.widget<Text>(
+          inDialog(find.byKey(const ValueKey('details-overview'))));
+      expect(overview().maxLines, 3);
+      expect(inDialog(find.text(fr.readMore)), findsOneWidget);
+      // Le bouton est dans la partie visible (pas sous le pli).
+      final more = tester.getRect(inDialog(find.text(fr.readMore)));
+      final playTop = tester.getRect(action('play')).top;
+      expect(more.bottom, lessThanOrEqualTo(playTop));
+      expect(
+          tester
+              .getRect(inDialog(find.byKey(const ValueKey('details-overview'))))
+              .top,
+          greaterThan(tester.getRect(dialog()).top));
+      await tester.tap(inDialog(find.text(fr.readMore)));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      // Le résumé complet s'ouvre en bas de la fiche, sur toute la largeur,
+      // et prend le focus (la fiche défile jusqu'à lui).
+      final full =
+          inDialog(find.byKey(const ValueKey('details-overview-full')));
+      expect(full, findsOneWidget);
+      expect(overview().maxLines, 3);
+      final card = tester.getRect(dialog());
+      final fullRect = tester.getRect(full);
+      expect(fullRect.width, greaterThan(card.width * 0.85));
+      expect(fullRect.top, greaterThan(tester.getRect(action('play')).top));
+      expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<FocusableCard>()
+              ?.key,
+          const ValueKey('details-overview-full'));
+      expect(fullRect.top, lessThan(1080));
+      expect(inDialog(find.text(fr.readLess)), findsOneWidget);
+
+      // « Réduire » : le résumé complet disparaît.
+      await tester.ensureVisible(inDialog(find.text(fr.readLess)));
+      await tester.tap(inDialog(find.text(fr.readLess)));
+      await settle(tester);
+      expect(full, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'avec le bandeau OMDb : trois lignes de résumé et « Lire la suite » '
+        'visibles au-dessus des boutons', (tester) async {
+      backend
+        ..on(
+            'GET',
+            '/api/media/{id}',
+            (_) => (
+                  200,
+                  {...detailFixture, 'overview': 'Une longue histoire. ' * 80}
+                ))
+        ..on(
+            'GET',
+            '/api/media/{id}/extra',
+            (_) => (
+                  200,
+                  {
+                    'media_id': 2,
+                    'extra': [pulpExtra()]
+                  }
+                ));
+      await pumpLibrary(tester, size: const Size(1815, 1052));
+      await tester.tap(find.byKey(const ValueKey('media-1')));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('details-extra-tv.gloubi.omdb')),
+          findsOneWidget);
+      final overview = tester
+          .getRect(inDialog(find.byKey(const ValueKey('details-overview'))));
+      final more = tester.getRect(inDialog(find.text(fr.readMore)));
+      final play = tester.getRect(action('play'));
+      // Trois lignes entières (pas une seule), le bouton juste dessous,
+      // puis les boutons de lecture : rien de caché sous le pli.
+      expect(overview.height, greaterThan(2.5 * 28));
+      expect(more.top, greaterThanOrEqualTo(overview.bottom - 1));
+      expect(more.bottom, lessThanOrEqualTo(play.top));
+      final shown = tester
+          .widget<Text>(
+              inDialog(find.byKey(const ValueKey('details-overview'))))
+          .data!;
+      expect(shown, endsWith('.'), reason: 'coupé en fin de phrase');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'écran à 125 % avec la barre et beaucoup d\'infos OMDb : le résumé '
+        'n\'est pas écrasé, les notes restent, le reste se rejoint au focus',
+        (tester) async {
+      const bar = 92.0;
+      backend
+        ..on(
+            'GET',
+            '/api/media/{id}',
+            (_) => (
+                  200,
+                  {...detailFixture, 'overview': 'Une longue histoire. ' * 80}
+                ))
+        ..on(
+            'GET',
+            '/api/media/{id}/extra',
+            (_) => (
+                  200,
+                  {
+                    'media_id': 2,
+                    'extra': [pulpExtra()]
+                  }
+                ));
+      await pumpLibrary(tester, size: const Size(1490, 845), barInset: bar);
+      await tester.tap(find.byKey(const ValueKey('media-1')));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      final card = tester.getRect(dialog());
+      expect(card.bottom, lessThanOrEqualTo(845 - bar));
+      final overview = tester
+          .getRect(inDialog(find.byKey(const ValueKey('details-overview'))));
+      final more = tester.getRect(inDialog(find.text(fr.readMore)));
+      final play = tester.getRect(action('play'));
+      expect(overview.height, greaterThan(2.5 * 28), reason: 'trois lignes');
+      expect(overview.top, greaterThan(card.top));
+      expect(more.bottom, lessThanOrEqualTo(play.top));
+      expect(play.bottom, lessThanOrEqualTo(card.bottom));
+      // Les notes sont là (version courte) ; on y descend à la télécommande.
+      expect(find.text('92 %'), findsOneWidget);
+      final focus =
+          find.byKey(const ValueKey('details-extra-focus-tv.gloubi.omdb'));
+      expect(focus, findsOneWidget);
+      Focus.of(tester.element(
+              find.descendant(of: focus, matching: find.byType(ExtraInfo))))
+          .requestFocus();
+      await tester.pumpAndSettle();
+      expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<FocusableCard>()
+              ?.key,
+          const ValueKey('details-extra-focus-tv.gloubi.omdb'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('92 %')).bottom,
+          lessThanOrEqualTo(card.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    group('bandeau OMDb sur une ligne', () {
+      void serve(Map<String, dynamic> extra) => backend.on(
+          'GET',
+          '/api/media/{id}/extra',
+          (_) => (
+                200,
+                {
+                  'media_id': 2,
+                  'extra': [extra]
+                }
+              ));
+      // Animations actives : la grille apparaît, puis la fiche s'ouvre.
+      Future<void> openAnimated(WidgetTester tester) async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(find.byKey(const ValueKey('media-1')));
+      }
+
+      double top(String text) => tester0!.getRect(find.text(text).first).top;
+
+      testWidgets('trop long : il défile en boucle, sur une seule ligne',
+          (tester) async {
+        tester0 = tester;
+        serve(pulpExtra());
+        await pumpLibrary(tester,
+            size: const Size(1280, 720), reducedMotion: false);
+        await openAnimated(tester);
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final strip = find.byKey(const ValueKey('extra-strip-scroll'));
+        expect(strip, findsOneWidget);
+        // Une ligne : notes et récompenses à la même hauteur.
+        expect(top(fr.extraAwards), lessThan(top('92 %')));
+        expect((top(fr.extraAwards) - top('IMDb')).abs(), lessThan(40));
+        final scroll =
+            find.descendant(of: strip, matching: find.byType(Scrollable));
+        double offset() =>
+            tester.state<ScrollableState>(scroll).position.pixels;
+        final before = offset();
+        await tester.pump(const Duration(seconds: 2));
+        expect(offset(), greaterThan(before), reason: 'il avance tout seul');
+        // Une copie suit, pour boucler sans trou.
+        expect(find.text('92 %'), findsNWidgets(2));
+        // Fermer la fiche arrête le défilement (pas de minuterie qui reste).
+        await tester.tap(action('close'));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(strip, findsNothing);
+      });
+
+      testWidgets('animations désactivées : rien ne bouge, retour à la ligne',
+          (tester) async {
+        tester0 = tester;
+        serve(pulpExtra());
+        await pumpLibrary(tester, size: const Size(1280, 720));
+        await tester.tap(find.byKey(const ValueKey('media-1')));
+        await settle(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('extra-strip-wrap')), findsOneWidget);
+        expect(find.byKey(const ValueKey('extra-strip-scroll')), findsNothing);
+        expect(find.text(fr.extraAwards), findsOneWidget);
+      });
+
+      testWidgets('tout tient : les pastilles se partagent la largeur',
+          (tester) async {
+        tester0 = tester;
+        serve({
+          ...pulpExtra(),
+          'awards': null,
+          'box_office': null,
+          'certification': null
+        });
+        await pumpLibrary(tester, reducedMotion: false);
+        await openAnimated(tester);
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byKey(const ValueKey('extra-strip-scroll')), findsNothing);
+        final row = tester.getRect(
+            find.byKey(const ValueKey('details-extra-tv.gloubi.omdb')));
+        // Les pastilles s'étirent : la dernière finit au bord du bandeau.
+        final right = find
+            .descendant(
+                of: find.byKey(const ValueKey('details-extra-tv.gloubi.omdb')),
+                matching: find.byType(Expanded))
+            .evaluate()
+            .map((e) => tester.getRect(find.byWidget(e.widget)).right)
+            .reduce(math.max);
+        expect(right, closeTo(row.right, 1));
+        expect(find.text('92 %'), findsOneWidget);
+      });
+    });
+
+    testWidgets('barre de musique affichée : la fiche reste au-dessus',
+        (tester) async {
+      const bar = 92.0;
+      // Fiche ouverte dans une app où la barre réserve sa place.
+      await pumpLibrary(tester, size: const Size(1280, 720), barInset: bar);
+      await tester.tap(find.byKey(const ValueKey('media-1')));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(dialog()).bottom, lessThanOrEqualTo(720 - bar));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('fenêtre minimale : pas de débordement', (tester) async {

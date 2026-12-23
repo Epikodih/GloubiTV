@@ -100,6 +100,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get continueWithoutPhone => 'Continue without a phone';
+
+  @override
+  String get quitConfirm => 'Quit GloubiTV?';
+
+  @override
+  String totalDuration(String duration) {
+    return '$duration total';
+  }
+
+  @override
+  String get quitApp => 'Quit';
+
+  @override
   String get pairingTitle => 'Connect the remote';
 
   @override
@@ -305,6 +319,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navHome => 'Home';
 
   @override
+  String get navContinue => 'Continue';
+
+  @override
   String get navWatchlist => 'Watchlist';
 
   @override
@@ -340,6 +357,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeSource => 'Remove';
+
+  @override
+  String get rescanFromZero => 'Rescan from scratch';
+
+  @override
+  String get rescanFromZeroConfirm =>
+      'Empty the library and rescan everything? Your media will be found again, but progress, favorites, playlists and the queue are erased. Files and folders are not touched.';
 
   @override
   String get scanAll => 'Scan all';
@@ -517,6 +541,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get emptyContinue =>
+      'Nothing to continue: movies and episodes you started show up here.';
+
+  @override
   String get emptyWatchlist => 'Your watchlist is empty.';
 
   @override
@@ -553,6 +581,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerPause => 'Pause';
+
+  @override
+  String get playerPrevious => 'Previous';
+
+  @override
+  String get playerNext => 'Next';
 
   @override
   String get playerRewind => 'Rewind 10 seconds';
@@ -657,6 +691,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addToQueue => 'Add to queue';
 
   @override
+  String playTitleNext(String title) {
+    return 'Play $title next';
+  }
+
+  @override
   String addTitleToQueue(String title) {
     return 'Add $title to queue';
   }
@@ -673,7 +712,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addedToQueue => 'Added to the queue.';
 
   @override
+  String get queueTitle => 'Queue';
+
+  @override
+  String get queueEmpty => 'The queue is empty.';
+
+  @override
+  String get queueClear => 'Clear all';
+
+  @override
+  String get queueCurrent => 'Now playing';
+
+  @override
+  String get queueHistory => 'History';
+
+  @override
+  String get queueUpNext => 'Up next';
+
+  @override
+  String get queuePlayInOrder => 'Play in order';
+
+  @override
+  String queueRemove(String title) {
+    return 'Remove $title from the queue';
+  }
+
+  @override
+  String queueUpNextCount(int count) {
+    return '$count up next';
+  }
+
+  @override
+  String queueHistoryCount(int count) {
+    return '$count in history, above';
+  }
+
+  @override
   String get queueUpdateError => 'Couldn\'t update the queue.';
+
+  @override
+  String get playChoiceTitle => 'There are items waiting in the queue';
+
+  @override
+  String playChoiceWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items added to the queue',
+      one: '1 item added to the queue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get playChoiceNow => 'Play now';
+
+  @override
+  String get playChoiceClears => 'Clears the queue';
+
+  @override
+  String get playChoiceAlbumClears => 'Starts the album, clears the queue';
+
+  @override
+  String playChoiceCurrentAfter(String title) {
+    return '“$title” plays right after';
+  }
+
+  @override
+  String get playChoiceNextDetail => 'Right after the current item';
+
+  @override
+  String get playChoiceLastDetail => 'At the end of the queue';
 
   @override
   String get playStarted => 'Playing.';
@@ -1073,4 +1182,63 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get extraCertification => 'Rating';
+
+  @override
+  String get settingHelpScan =>
+      'No key yet? Scan this code with your phone to get one:';
+
+  @override
+  String get readMore => 'Read more';
+
+  @override
+  String get readLess => 'Show less';
+
+  @override
+  String extraOscars(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Oscars',
+      one: '1 Oscar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraOscarNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Nominated for $count Oscars',
+      one: 'Nominated for 1 Oscar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraWins(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count wins',
+      one: '1 win',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraNominations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nominations',
+      one: '1 nomination',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String extraBoxOfficeUs(String amount) {
+    return '\$${amount}M (US)';
+  }
 }

@@ -1,8 +1,10 @@
 import 'package:epikodi_tv/accounts/accounts_screen.dart';
+import 'package:epikodi_tv/locale.dart';
 import 'package:epikodi_tv/pairing/pairing_panel.dart';
 import 'package:epikodi_tv/pairing/pairing_screen.dart';
 import 'package:design_system/design_system.dart';
 import 'package:epikodi_tv/remote/remote_keys.dart';
+import 'package:epikodi_tv/widgets/language_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +62,34 @@ void main() {
           findsOneWidget);
       expect(find.text(fr.expiresIn('05:00')), findsOneWidget);
       expect(find.text(fr.pairingTitle), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('boutons : les deux lignes ont la même largeur',
+        (tester) async {
+      // Avec les animations : le bouton choisi ne grossit pas.
+      await pumpTv(
+          tester,
+          PairingScreen(
+              createClient: () => fixtureClient(backend),
+              createEvents: events.create),
+          reducedMotion: false);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester); // fin du « bonjour » de Gloubi
+      for (final locale in const [Locale('fr'), Locale('en')]) {
+        appLocale.value = locale;
+        await settle(tester);
+        final skip = tester.getRect(find.descendant(
+            of: find.byKey(const ValueKey('pairing-skip')),
+            matching: find.byType(AnimatedContainer)));
+        expect(tester.getRect(find.byType(LanguageButton)).left,
+            closeTo(skip.left, 0.01));
+        final newCode = find.ancestor(
+            of: find.byIcon(Icons.refresh_rounded),
+            matching: find.byType(FocusableCard));
+        expect(tester.getRect(newCode).right, closeTo(skip.right, 0.01));
+      }
       await unmount(tester);
     });
 
@@ -225,7 +255,15 @@ void main() {
     testWidgets('Entrée sur le bouton (télécommande) demande aussi un code',
         (tester) async {
       await pumpPairing(tester);
-      // Le bouton a le focus au démarrage (autofocus).
+      // « Continuer sans téléphone » a le focus au départ : on remonte
+      // jusqu'au bouton, comme avec la flèche de la télécommande.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<FocusableCard>()
+              ?.semanticLabel,
+          fr.newCodeSemantics);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester);
       expect(backend.calls('POST', '/api/tv/pairing/refresh'), hasLength(1));
@@ -299,6 +337,30 @@ void main() {
       expect(find.text('Léa'), findsOneWidget);
       expect(first.closed, isTrue,
           reason: 'le flux est fermé après la passation');
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'sans téléphone : Entrée passe à « Qui regarde ? » (GET /api/tv/status)',
+        (tester) async {
+      await pumpPairing(tester);
+      // « Continuer sans téléphone » a le focus au départ.
+      expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<FocusableCard>()
+              ?.semanticLabel,
+          fr.continueWithoutPhone);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(backend.calls('GET', '/api/tv/status'), hasLength(1));
+      expect(find.byType(AccountsScreen), findsOneWidget);
+      expect(find.text('Marc'), findsOneWidget);
+      expect(events.last.closed, isTrue);
+      // La session reste en phase « pairing » : pas de retour au code.
+      expect(events.created, hasLength(1),
+          reason: 'pas de surveillance du téléphone');
       await unmount(tester);
     });
 
@@ -454,6 +516,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(codeShown('482916'), findsOneWidget);
     // encore plus étroit : la colonne du logo faisait ~104 px
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(384, 300));
     await tester.pump();
     expect(tester.takeException(), isNull);

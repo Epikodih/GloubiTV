@@ -157,6 +157,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/extensions/:id/browse", get(extensions::browse))
         .route("/api/extensions/:id/search", get(extensions::search))
         .route("/api/extensions/:id/item", get(extensions::item))
+        .route("/api/extensions/:id/image", get(extensions::image))
         .route("/api/extensions/:id/play", post(extensions::play))
         .route("/api/extensions/:id/widget", get(extensions::widget))
         .route("/api/extensions/:id/action", post(extensions::action))

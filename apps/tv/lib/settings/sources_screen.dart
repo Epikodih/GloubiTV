@@ -168,6 +168,33 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
+  /// « Rescanner de zéro » : après confirmation, la médiathèque est vidée
+  /// puis tous les dossiers sont rescannés (POST /api/sources/scan
+  /// `{"reset": true}`).
+  Future<void> _rescanFromZero() async {
+    final l10n = AppLocalizations.of(context)!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => _ConfirmDialog(
+        text: l10n.rescanFromZeroConfirm,
+        confirm: l10n.rescanFromZero,
+        confirmKey: 'confirm-rescan-zero',
+        icon: Icons.restart_alt_rounded,
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      setState(() => _pending.add('all'));
+      final started = await widget.api.scanSources(reset: true);
+      _changed = true;
+      _say(l10n.scanAllStarted(started.length));
+      _reload();
+    } catch (e) {
+      setState(_pending.clear);
+      _say(_errorText(e), error: true);
+    }
+  }
+
   /// Avancement du scan de [source] (0 à 1), `null` : indéterminé.
   double? _rowProgress(Map<String, dynamic> source) {
     final st = scanStatus.value;
@@ -235,6 +262,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
           icon: Icons.sync_rounded,
           text: l10n.scanAll,
           onTap: _scanAll,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        // Icône seule : l'en-tête tient sur les petits écrans.
+        RoundButton(
+          key: const ValueKey('sources-rescan-zero'),
+          icon: Icons.restart_alt_rounded,
+          semantic: l10n.rescanFromZero,
+          onTap: _rescanFromZero,
         ),
       ],
     );
@@ -606,10 +641,17 @@ class _SpinningState extends State<_Spinning>
 }
 
 class _ConfirmDialog extends StatelessWidget {
-  const _ConfirmDialog({required this.text, required this.confirm});
+  const _ConfirmDialog({
+    required this.text,
+    required this.confirm,
+    this.confirmKey = 'confirm-remove',
+    this.icon = Icons.delete_outline_rounded,
+  });
 
   final String text;
   final String confirm;
+  final String confirmKey;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -637,8 +679,8 @@ class _ConfirmDialog extends StatelessWidget {
                     onTap: () => Navigator.of(context).pop(false),
                   ),
                   PillButton(
-                    key: const ValueKey('confirm-remove'),
-                    icon: Icons.delete_outline_rounded,
+                    key: ValueKey(confirmKey),
+                    icon: icon,
                     text: confirm,
                     onTap: () => Navigator.of(context).pop(true),
                   ),

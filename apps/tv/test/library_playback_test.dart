@@ -156,7 +156,8 @@ void main() {
       await openDetails(tester, 2);
       await tester.tap(playButton());
       await transition(tester);
-      final fetches = backend.calls('GET', '/api/media/{id}').length;
+      final fetches = backend.calls('GET', '/api/media/2').length;
+      final continued = backend.calls('GET', '/api/media/continue').length;
 
       // Le cœur a enregistré 10 min avec l'état « stopped » envoyé au Retour.
       backend.on(
@@ -177,7 +178,9 @@ void main() {
       await settle(tester); // réponse de la fiche relue
 
       expect(link.statuses.last, 'stopped');
-      expect(backend.calls('GET', '/api/media/{id}').length, fetches + 1);
+      expect(backend.calls('GET', '/api/media/2').length, fetches + 1);
+      expect(backend.calls('GET', '/api/media/continue').length, continued + 1,
+          reason: 'l\'accueil derrière met « Continuer » à jour');
       expect(inDialog(find.text(fr.resumeAt('10:00'))), findsOneWidget);
       expect(focusedLabel(), fr.resumeAt('10 min'), reason: 'focus gardé');
       await unmount(tester);

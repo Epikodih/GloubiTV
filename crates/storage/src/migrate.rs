@@ -10,6 +10,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_profiles_devices.sql"),
     include_str!("../migrations/0003_watchlist.sql"),
     include_str!("../migrations/0004_file_title.sql"),
+    include_str!("../migrations/0005_queue_manual.sql"),
 ];
 
 /// Version du schéma après toutes les migrations.

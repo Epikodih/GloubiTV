@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../remote/remote_keys.dart';
 import 'search_filters.dart';
 import 'media_views.dart';
 
@@ -18,21 +20,27 @@ class SearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
+    this.onSubmit,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
 
+  /// Entrée, ou texte validé sur le téléphone.
+  final VoidCallback? onSubmit;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scaler = MediaQuery.textScalerOf(context);
-    return TextField(
+    return EscapeLeavesField(
+        child: TextField(
       key: const ValueKey('search-field'),
       controller: controller,
       focusNode: focusNode,
       maxLength: 60,
       textInputAction: TextInputAction.search,
+      onEditingComplete: onSubmit,
       style: AppText.label.copyWith(color: AppColors.text),
       decoration: InputDecoration(
         hintText: l10n.searchHint,
@@ -58,8 +66,34 @@ class SearchField extends StatelessWidget {
           borderSide: BorderSide(color: AppColors.text, width: 3),
         ),
       ),
-    );
+    ));
   }
+}
+
+/// Barre de recherche : Échap (ou Retour) en sort, le texte et les résultats
+/// restent. Sans cela, Échap quitterait la page (retour aux comptes).
+class EscapeLeavesField extends StatelessWidget {
+  const EscapeLeavesField({super.key, required this.child});
+
+  final Widget child;
+
+  static void _leave() {
+    final field = focusedEditable()?.widget.focusNode;
+    if (field != null) leaveTextField(field);
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+        bindings: const {
+          SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+              _leave,
+          SingleActivator(LogicalKeyboardKey.goBack, includeRepeats: false):
+              _leave,
+          SingleActivator(LogicalKeyboardKey.browserBack,
+              includeRepeats: false): _leave,
+        },
+        child: child,
+      );
 }
 
 /// Résultats de la recherche de l'en-tête ([controller]), avec les
@@ -74,6 +108,7 @@ class SearchView extends StatefulWidget {
     required this.controller,
     this.filters = SearchFilters.none,
     this.onOpen,
+    this.submitted,
     this.debounce = const Duration(milliseconds: 400),
   });
 
@@ -87,6 +122,10 @@ class SearchView extends StatefulWidget {
   /// OK sur un résultat : ouvre sa fiche.
   final MediaOpener? onOpen;
 
+  /// Entrée dans la barre : cherche tout de suite, puis le focus va sur le
+  /// premier résultat (sans résultat : sur les filtres, à côté).
+  final Listenable? submitted;
+
   /// Attente après la dernière lettre avant de chercher.
   final Duration debounce;
 
@@ -99,17 +138,57 @@ class _SearchViewState extends State<SearchView> {
 
   late String _query = widget.controller.text.trim();
 
+  /// Dernière liste demandée.
+  Future<MediaList>? _results;
+
+  /// Autour des résultats, pour trouver le premier.
+  final _area = FocusNode(
+      debugLabel: 'search-results',
+      canRequestFocus: false,
+      skipTraversal: true);
+
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_typed);
+    widget.submitted?.addListener(_submit);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     widget.controller.removeListener(_typed);
+    widget.submitted?.removeListener(_submit);
+    _area.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final field = focusedEditable()?.widget.focusNode;
+    if (field == null) return;
+    _search();
+    final query = _query;
+    await WidgetsBinding.instance.endOfFrame; // la demande est partie
+    try {
+      await _results;
+    } catch (_) {
+      // l'erreur s'affiche à la place des résultats, avec « Réessayer »
+    }
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame; // les affiches sont en place
+    // Texte changé ou barre quittée entre-temps : on ne vole pas le focus.
+    if (!mounted || !field.hasFocus) return;
+    if (widget.controller.text.trim() != query) return;
+    final cards = _area.traversalDescendants.toList()
+      ..sort((a, b) {
+        final rows = a.rect.top.compareTo(b.rect.top);
+        return rows != 0 ? rows : a.rect.left.compareTo(b.rect.left);
+      });
+    if (cards.isNotEmpty) {
+      cards.first.requestFocus();
+    } else if (!field.focusInDirection(TraversalDirection.right)) {
+      leaveTextField(field);
+    }
   }
 
   void _typed() {
@@ -131,7 +210,7 @@ class _SearchViewState extends State<SearchView> {
     final f = widget.filters;
     return MediaLoader(
       request: (_query, f),
-      load: () => widget.api.fetchMedia(
+      load: () => _results = widget.api.fetchMedia(
         query: _query,
         kind: f.family?.kinds,
         genre: f.genre,
@@ -139,11 +218,14 @@ class _SearchViewState extends State<SearchView> {
       ),
       emptyIcon: Icons.search_off_rounded,
       emptyText: l10n.noResults,
-      builder: (context, items) => MediaGrid(
-        items: items,
-        baseUrl: widget.api.baseUrl,
-        showKind: true,
-        onOpen: widget.onOpen,
+      builder: (context, items) => Focus(
+        focusNode: _area,
+        child: MediaGrid(
+          items: items,
+          baseUrl: widget.api.baseUrl,
+          showKind: true,
+          onOpen: widget.onOpen,
+        ),
       ),
     );
   }

@@ -45,6 +45,26 @@ just tv                        # Windows ; ou : just tv macos / just tv linux
 
 Elle se connecte au serveur sur le même PC et affiche un code et un QR code.
 
+**Sans téléphone**, tout se fait au clavier : `Entrée` sur l'écran d'appairage
+(« Continuer sans téléphone ») mène directement à « Qui regarde ? ».
+
+| Touche | Effet |
+|---|---|
+| Flèches ou `Z` `Q` `S` `D` | se déplacer, partout dans l'app |
+| `Entrée` | valider ; dans la recherche : aller au premier résultat |
+| `Échap` ou `Retour arrière` | retour, jusqu'à l'accueil de la médiathèque, où il propose de quitter l'app ; pour changer de profil : menu du profil (`Retour arrière` efface dans un champ de texte) |
+| `Espace` | lecture / pause (aussi musique dans la barre) |
+| `←` `→` contrôles masqués, ou sur la timeline du lecteur | reculer / avancer de 10 s, 5 s pour la musique (`↑` depuis les boutons pour y aller, encore `↑` : masquer les contrôles) |
+| `+` `-` | volume, partout pendant une lecture |
+| `M` | couper / remettre le son |
+| `N` `P` | suivant / précédent |
+| `B` | aller à la barre de musique et en revenir (`↓` en bas de la page y va aussi, `↑` en revient ; dans la barre, `↓` va à sa timeline, où `←` `→` avancent de 5 s) |
+| `L` | file d'attente (aussi dans le menu du profil, le lecteur et la barre de musique) : `↑` pour l'historique, `→` pour retirer |
+| `F11` | plein écran ; `Ctrl+Q`, l'icône en bas à gauche (`↓` tout en bas du menu de gauche), « Quitter » (menu du profil) ou `Échap` sur l'accueil ou « Qui regarde ? » : fermer l'app |
+
+Avec `flutter run --release`, le terminal ne voit pas l'app se fermer : appuyer
+sur `q` dans le terminal pour rendre la main.
+
 ### 3. La télécommande sur le téléphone
 
 **Le plus simple : la télécommande web**, sans rien installer sur le

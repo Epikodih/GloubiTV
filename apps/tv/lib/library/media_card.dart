@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../player/time_format.dart';
 import '../theme/theme_controller.dart';
 import 'library_section.dart';
 
@@ -33,7 +36,7 @@ class MediaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final title = '${item['title']}';
+    final title = '${item['card_title'] ?? item['title']}';
     final family = MediaFamily.of(item['kind']);
     final missing = item['status'] == 'missing';
     final size = posterSize(context, family);
@@ -44,6 +47,17 @@ class MediaCard extends StatelessWidget {
         ? l10n.mediaWithKind(title, family.label(l10n))
         : title;
     if (missing) label = '$label, ${l10n.unavailable}';
+
+    // Média commencé (« Continuer ») : où il en est, en bas de l'affiche.
+    final at = switch (item['progress']) {
+      {'resume_at_s': final num s} when s > 0 => s.toInt(),
+      _ => null,
+    };
+    final total = item['duration_s'];
+    if (at != null) {
+      label = '$label, '
+          '${l10n.resumeAt(formatPlaybackTime(Duration(seconds: at)))}';
+    }
 
     Widget poster = MediaPoster(
       item: item,
@@ -58,6 +72,29 @@ class MediaCard extends StatelessWidget {
             left: AppSpacing.xs,
             top: AppSpacing.xs,
             child: KindBadge(family: family, size: width * 0.24),
+          ),
+        ],
+      );
+    }
+
+    if (at != null && total is num && total > 0) {
+      poster = Stack(
+        children: [
+          poster,
+          Positioned(
+            left: AppSpacing.xs,
+            right: AppSpacing.xs,
+            bottom: AppSpacing.xs,
+            child: ExcludeSemantics(
+              child: LinearProgressIndicator(
+                key: const ValueKey('card-progress'),
+                value: (at / total).clamp(0.0, 1.0),
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(999),
+                color: AppColors.primary,
+                backgroundColor: Colors.black.withValues(alpha: 0.6),
+              ),
+            ),
           ),
         ],
       );
@@ -80,8 +117,13 @@ class MediaCard extends StatelessWidget {
             children: [
               poster,
               const SizedBox(height: AppSpacing.sm),
-              SizedBox(
+              Container(
                 width: width,
+                // Thème aux coins très ronds : le titre s'écarte de l'arrondi
+                // du bas, qui rognerait sa première lettre.
+                padding: EdgeInsets.symmetric(
+                    horizontal:
+                        math.max(0, AppRadius.lg - AppSpacing.sm) * 0.5),
                 child: Text(
                   title,
                   style: AppText.label.copyWith(color: AppColors.text),

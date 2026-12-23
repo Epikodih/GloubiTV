@@ -1,8 +1,10 @@
+import 'package:epikodi_tv/player/queue_screen.dart';
 import 'package:epikodi_tv/api/api.dart';
 import 'package:epikodi_tv/library/library_screen.dart';
 import 'package:epikodi_tv/library/media_views.dart';
 import 'package:epikodi_tv/profile/profile_screen.dart';
 import 'package:epikodi_tv/widgets/profile_menu.dart';
+import 'package:epikodi_tv/window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -218,6 +220,66 @@ void main() {
       await tester.tap(find.text(fr.pairingButton));
       await tester.pumpAndSettle();
       expect(calls, ['switch', 'pairing']);
+    });
+
+    testWidgets('menu profil : « File d\'attente », donnée aussi au lecteur',
+        (tester) async {
+      await pumpLibrary(tester);
+      expect(queueApi, isNotNull);
+      await tester.tap(find.byType(ProfileMenuButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('menu-queue')));
+      await tester.pumpAndSettle();
+      expect(find.byType(QueueScreen), findsOneWidget);
+      expect(find.text('Sintel'), findsOneWidget);
+      await unmount(tester);
+      expect(queueApi, isNull, reason: 'plus de profil ouvert');
+    });
+
+    testWidgets('menu profil : la ligne choisie ne déborde pas du menu',
+        (tester) async {
+      // Animations actives : c'est le zoom du focus qui débordait.
+      await pumpTv(
+          tester,
+          Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: ProfileMenuButton(
+                name: 'noe',
+                onProfile: () {},
+                onSwitchProfile: () {},
+                onPairing: () {},
+                onQueue: () {},
+              ),
+            ),
+          ),
+          reducedMotion: false);
+      await tester.tap(find.byType(ProfileMenuButton));
+      await tester.pumpAndSettle();
+      final menu = tester.getRect(find.byType(SingleChildScrollView));
+      final item = find.ancestor(
+          of: find.text(fr.profile), matching: find.byType(AnimatedContainer));
+      expect(Focus.of(tester.element(item.first)).hasFocus, isTrue);
+      // getRect compte le zoom.
+      final row = tester.getRect(item.first);
+      expect(row.left, greaterThanOrEqualTo(menu.left));
+      expect(row.right, lessThanOrEqualTo(menu.right));
+      await unmount(tester);
+    });
+
+    testWidgets('menu profil : « Quitter » ferme l\'application',
+        (tester) async {
+      var quit = 0;
+      final previous = quitApp;
+      quitApp = () async => quit++;
+      addTearDown(() => quitApp = previous);
+      await pumpLibrary(tester);
+      await tester.tap(find.byType(ProfileMenuButton));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('menu-quit')));
+      await tester.tap(find.byKey(const ValueKey('menu-quit')));
+      await tester.pumpAndSettle();
+      expect(quit, 1);
     });
 
     testWidgets(

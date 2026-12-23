@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/done_flash.dart';
 import '../widgets/focus_hint.dart';
 import 'library_section.dart';
 import 'media_card.dart';
 import 'media_details.dart';
+import 'play_choice.dart';
 import 'media_views.dart';
 import 'session_lists.dart';
 
@@ -29,8 +31,8 @@ bool isContainerKind(Object? kind) => switch (kind) {
 ///   - artiste : ses albums (OK ouvre l'album), puis ses morceaux seuls ;
 ///   - saison, album, podcast : les épisodes ou morceaux.
 ///
-/// OK sur un épisode ou un morceau le lit ; la flèche droite atteint son
-/// bouton « Ajouter à la file ». Retour revient à la médiathèque.
+/// OK sur un épisode ou un morceau le lit ; la flèche droite atteint ses
+/// boutons « Lire ensuite » et « Ajouter à la file ». Retour revient à la médiathèque.
 /// Renvoie vrai si les favoris ou « À regarder » ont changé.
 class MediaBrowseScreen extends StatefulWidget {
   const MediaBrowseScreen({
@@ -52,7 +54,7 @@ class MediaBrowseScreen extends StatefulWidget {
   State<MediaBrowseScreen> createState() => _MediaBrowseScreenState();
 }
 
-class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
+class _MediaBrowseScreenState extends State<MediaBrowseScreen> with DoneFlash {
   late Map<String, dynamic> _media = {
     ...widget.item,
     if (widget.guestLists case final g?) ...{
@@ -113,7 +115,9 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
 
   /// Lance une action sur le cœur et écrit son résultat (ou son refus :
   /// contrôle parental, fichier disparu…) sous les boutons.
-  Future<void> _run(Future<void> Function() action, {String? done}) async {
+  /// [flash] : bouton à cocher un instant si l'action réussit.
+  Future<void> _run(Future<void> Function() action,
+      {String? done, String? flash}) async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     setState(() {
@@ -123,6 +127,7 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
     try {
       await action();
       if (mounted) setState(() => _message = done);
+      if (flash != null) flashDone(flash);
     } catch (e) {
       if (!mounted) return;
       setState(() => _message = e is ApiException
@@ -169,7 +174,8 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
           api: _api,
           item: item,
           guestLists: widget.guestLists,
-          onPlay: (m, {required resume}) => _api.play(m['id'], resume: resume));
+          onPlay: (m, {required resume}) =>
+              playOrAsk(context, _api, m, resume: resume));
     }
   }
 
@@ -210,15 +216,14 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
           primary: true,
           autofocus: true,
           enabled: !missing && !_busy,
-          onTap: () => _run(() => _api.play(_id), done: l10n.playStarted),
+          onTap: () => _play(_media),
         ),
         DetailsButton(
           key: const ValueKey('browse-shuffle'),
           icon: Icons.shuffle_rounded,
           text: l10n.playShuffle,
           enabled: !missing && !_busy,
-          onTap: () =>
-              _run(() => _api.playShuffled(_id), done: l10n.playStarted),
+          onTap: () => _play(_media, shuffle: true),
         ),
         DetailsIconButton(
           key: const ValueKey('browse-next'),
@@ -226,8 +231,9 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
           label: l10n.playNext,
           selected: false,
           enabled: !missing && !_busy,
-          onTap: () =>
-              _run(() => _api.enqueue(_id, next: true), done: l10n.addedNext),
+          onTap: () => _run(() => _api.enqueue(_id, next: true),
+              done: l10n.addedNext, flash: 'next'),
+          doneLabel: doneAction == 'next' ? l10n.addedNext : null,
         ),
         DetailsIconButton(
           key: const ValueKey('browse-queue'),
@@ -235,7 +241,9 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
           label: l10n.addToQueue,
           selected: false,
           enabled: !missing && !_busy,
-          onTap: () => _run(() => _api.enqueue(_id), done: l10n.addedToQueue),
+          onTap: () => _run(() => _api.enqueue(_id),
+              done: l10n.addedToQueue, flash: 'queue'),
+          doneLabel: doneAction == 'queue' ? l10n.addedToQueue : null,
         ),
         DetailsIconButton(
           key: const ValueKey('browse-watchlist'),
@@ -400,7 +408,8 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
           const SizedBox(height: AppSpacing.md),
         ],
         if (leaves.isNotEmpty) ...[
-          _SectionTitle(_plural(l10n, leaves.first['kind'])),
+          _SectionTitle(_plural(l10n, leaves.first['kind']),
+              detail: _totalDuration(l10n, leaves)),
           _LeafList(items: leaves, onPlay: _playLeaf, onQueue: _queueLeaf),
         ],
       ],
@@ -414,45 +423,65 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
       children: [
         _SectionTitle(l10n.sectionSeasons),
         // Une pastille par saison : le focus suffit à la choisir.
-        FocusTraversalGroup(
-          child: Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final s in seasons)
-                _SeasonPill(
-                  key: ValueKey('season-${s['id']}'),
-                  label: _seasonLabel(l10n, s),
-                  selected: s['id'] == _seasonId,
-                  onSelect: () => _chooseSeason(s),
-                ),
-            ],
-          ),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final s in seasons)
+              _SeasonPill(
+                key: ValueKey('season-${s['id']}'),
+                label: _seasonLabel(l10n, s),
+                selected: s['id'] == _seasonId,
+                onSelect: () => _chooseSeason(s),
+              ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
-        _SectionTitle(l10n.sectionEpisodes),
         FutureBuilder<List<Map<String, dynamic>>>(
           key: ValueKey('episodes-$_seasonId'),
           future: _episodes,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Padding(
+            final loading = snap.connectionState != ConnectionState.done;
+            final eps = loading
+                ? const <Map<String, dynamic>>[]
+                : snap.data ?? const <Map<String, dynamic>>[];
+            final title = _SectionTitle(l10n.sectionEpisodes,
+                detail: _totalDuration(l10n, eps));
+            Widget below(Widget content) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [title, content]);
+            if (loading) {
+              return below(const Padding(
                 padding: EdgeInsets.all(AppSpacing.md),
                 child: CircularProgressIndicator(),
-              );
+              ));
             }
-            final eps = snap.data ?? const [];
             if (snap.hasError || eps.isEmpty) {
-              return Text(
+              return below(Text(
                   snap.hasError ? l10n.libraryLoadError : l10n.emptyContainer,
-                  style: AppText.label);
+                  style: AppText.label));
             }
-            return _LeafList(
-                items: eps, onPlay: _playLeaf, onQueue: _queueLeaf);
+            return below(
+                _LeafList(items: eps, onPlay: _playLeaf, onQueue: _queueLeaf));
           },
         ),
       ],
     );
+  }
+
+  /// « 45:12 au total » : durée de l'album, de la saison… Rien si une durée
+  /// manque (le total serait faux).
+  String? _totalDuration(
+      AppLocalizations l10n, List<Map<String, dynamic>> items) {
+    var total = 0;
+    for (final item in items) {
+      final d = item['duration_s'];
+      if (d is! num || d <= 0) return null;
+      total += d.toInt();
+    }
+    if (total == 0) return null;
+    return l10n
+        .totalDuration(formatDuration(l10n, total, kind: items.first['kind']));
   }
 
   String _seasonLabel(AppLocalizations l10n, Map<String, dynamic> s) {
@@ -464,14 +493,41 @@ class _MediaBrowseScreenState extends State<MediaBrowseScreen> {
             : '${s['title']}';
   }
 
-  void _playLeaf(Map<String, dynamic> item) {
+  /// Un morceau de cette page appartient à son album : le lancer vide la file.
+  void _playLeaf(Map<String, dynamic> item) => _play({
+        ...item,
+        'ancestors': [_media],
+      });
+
+  Future<void> _play(Map<String, dynamic> media, {bool shuffle = false}) async {
     final l10n = AppLocalizations.of(context)!;
-    _run(() => _api.play(item['id']), done: l10n.playStarted);
+    PlayChoice? done;
+    await _run(() async =>
+        done = await playOrAsk(context, _api, media, shuffle: shuffle));
+    if (mounted && done != null) {
+      setState(() => _message = done!.message(l10n));
+    }
   }
 
-  void _queueLeaf(Map<String, dynamic> item) {
-    final l10n = AppLocalizations.of(context)!;
-    _run(() => _api.enqueue(item['id']), done: l10n.addedToQueue);
+  /// Ajoute une ligne à la file, [next] juste après le média en cours. Vrai
+  /// si c'est fait : son bouton le montre.
+  /// Un refus passe en popup : le message de la page est tout en haut, hors
+  /// de vue quand la liste a défilé.
+  Future<bool> _queueLeaf(Map<String, dynamic> item,
+      {required bool next}) async {
+    try {
+      await _api.enqueue(item['id'], next: next);
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      showErrorToast(
+          context,
+          e is ApiException
+              ? e.message
+              : AppLocalizations.of(context)!.queueUpdateError,
+          scale: tvToastScale);
+      return false;
+    }
   }
 
   String _plural(AppLocalizations l10n, Object? kind) => switch (kind) {
@@ -497,14 +553,32 @@ String kindName(AppLocalizations l10n, Object? kind) => switch (kind) {
     };
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {this.detail});
 
   final String text;
+
+  /// À la suite du titre, en discret (durée totale).
+  final String? detail;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Semantics(header: true, child: Text(text, style: AppText.title)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Flexible(
+              child: Semantics(
+                  header: true, child: Text(text, style: AppText.title)),
+            ),
+            if (detail != null) ...[
+              const SizedBox(width: AppSpacing.md),
+              Text(detail!,
+                  key: const ValueKey('section-total'),
+                  style: AppText.label.copyWith(color: AppColors.textMuted)),
+            ],
+          ],
+        ),
       );
 }
 
@@ -563,6 +637,10 @@ class _SeasonPill extends StatelessWidget {
 /// Épisodes ou morceaux, une ligne chacun : OK lit, flèche droite puis OK
 /// l'ajoute à la file. Tout est construit d'un coup : les flèches trouvent
 /// toujours la ligne suivante.
+///
+/// Pas de FocusTraversalGroup par ligne : chaque groupe retient ses propres
+/// déplacements, et un demi-tour « reviendrait » d'abord sur la ligne où l'on
+/// est déjà (il fallait appuyer deux fois).
 class _LeafList extends StatelessWidget {
   const _LeafList({
     required this.items,
@@ -572,47 +650,106 @@ class _LeafList extends StatelessWidget {
 
   final List<Map<String, dynamic>> items;
   final void Function(Map<String, dynamic>) onPlay;
-  final void Function(Map<String, dynamic>) onQueue;
+  final Future<bool> Function(Map<String, dynamic>, {required bool next})
+      onQueue;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scaler = MediaQuery.textScalerOf(context);
     return Column(
       children: [
         for (final item in items)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-            child: FocusTraversalGroup(
-              child: Row(children: [
-                Expanded(
-                  child: _LeafRow(
-                    item: item,
-                    onPlay: () => onPlay(item),
-                  ),
+            child: Row(children: [
+              Expanded(
+                child: _LeafRow(
+                  item: item,
+                  onPlay: () => onPlay(item),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Opacity(
-                  opacity: item['status'] == 'missing' ? 0.4 : 1,
-                  child: FocusHint(
-                    label: l10n.addToQueue,
-                    child: FocusableCard(
-                      key: ValueKey('queue-${item['id']}'),
-                      borderRadius: 999,
-                      onTap: item['status'] == 'missing'
-                          ? null
-                          : () => onQueue(item),
-                      semanticLabel: l10n.addTitleToQueue('${item['title']}'),
-                      padding: const EdgeInsets.all(AppSpacing.xs),
-                      child: Icon(Icons.playlist_add_rounded,
-                          size: scaler.scale(36), color: AppColors.text),
-                    ),
-                  ),
-                ),
-              ]),
-            ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              _QueueButton(
+                item: item,
+                next: true,
+                onQueue: () => onQueue(item, next: true),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _QueueButton(
+                item: item,
+                next: false,
+                onQueue: () => onQueue(item, next: false),
+              ),
+            ]),
           ),
       ],
+    );
+  }
+}
+
+/// « Lire ensuite » ([next]) ou « Ajouter à la file » d'une ligne. Une fois
+/// fait : une coche saute à la place de l'icône et la bulle le dit.
+class _QueueButton extends StatefulWidget {
+  const _QueueButton(
+      {required this.item, required this.next, required this.onQueue});
+
+  final bool next;
+
+  final Map<String, dynamic> item;
+  final Future<bool> Function() onQueue;
+
+  @override
+  State<_QueueButton> createState() => _QueueButtonState();
+}
+
+class _QueueButtonState extends State<_QueueButton> with DoneFlash {
+  bool _busy = false;
+
+  Future<void> _add() async {
+    if (_busy) return;
+    _busy = true;
+    final ok = await widget.onQueue();
+    _busy = false;
+    if (ok) flashDone(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final item = widget.item;
+    final missing = item['status'] == 'missing';
+    final done = doneAction != null;
+    final title = '${item['title']}';
+    final (id, icon, label, doneLabel, semantics) = widget.next
+        ? (
+            'next',
+            Icons.playlist_play_rounded,
+            l10n.playNext,
+            l10n.addedNext,
+            l10n.playTitleNext(title)
+          )
+        : (
+            'queue',
+            Icons.playlist_add_rounded,
+            l10n.addToQueue,
+            l10n.addedToQueue,
+            l10n.addTitleToQueue(title)
+          );
+    return Opacity(
+      opacity: missing ? 0.4 : 1,
+      child: FocusHint(
+        label: done ? doneLabel : label,
+        child: FocusableCard(
+          key: ValueKey('$id-${item['id']}'),
+          borderRadius: 999,
+          onTap: missing ? null : _add,
+          semanticLabel: done ? doneLabel : semantics,
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          child: DoneIcon(icon,
+              done: done,
+              size: MediaQuery.textScalerOf(context).scale(36),
+              color: AppColors.text),
+        ),
+      ),
     );
   }
 }
@@ -638,7 +775,8 @@ class _LeafRow extends StatelessWidget {
     final d = item['duration_s'];
     final facts = [
       if (number != null) number,
-      if (d is num && d > 0) formatDuration(l10n, d.toInt()),
+      if (d is num && d > 0)
+        formatDuration(l10n, d.toInt(), kind: item['kind']),
       if (missing) l10n.unavailable,
     ].join(' · ');
     // Ligne pleine largeur : pas de zoom au focus (6 % de 1700 px la ferait

@@ -5,13 +5,18 @@ import 'dart:io';
 import 'package:design_system/design_system.dart';
 import 'package:epikodi_client/epikodi_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import 'media_kit_engine.dart';
 import 'playback_engine.dart';
 import 'playback_state.dart';
 import 'player_screen.dart';
+import 'player_timeline.dart';
+import 'queue_screen.dart';
+import 'time_format.dart';
 import '../library/scan_indicator.dart';
+import '../remote/remote_keys.dart';
 import 'subtitle_style.dart';
 import 'track_preferences.dart';
 
@@ -31,6 +36,11 @@ abstract class PlayerLink {
 
   /// Publie l'état réel du lecteur (`POST /api/player/state`).
   Future<void> report(Map<String, dynamic> state);
+
+  /// Commande au cœur, comme la télécommande (`POST /api/player/command` :
+  /// volume, suivant…) : le cœur l'applique et la renvoie à la TV et aux
+  /// téléphones, qui restent ainsi à jour.
+  Future<void> send(Map<String, dynamic> command);
 
   void close();
 }
@@ -106,6 +116,15 @@ class ServerPlayerLink implements PlayerLink {
       await _client.http.post('/api/player/state', body: state);
     } on ApiException {
       // Cœur injoignable : l'état suivant le remettra à jour.
+    }
+  }
+
+  @override
+  Future<void> send(Map<String, dynamic> command) async {
+    try {
+      await _client.http.post('/api/player/command', body: command);
+    } on ApiException {
+      // Cœur injoignable ou rien en lecture : la touche est sans effet.
     }
   }
 
@@ -361,6 +380,11 @@ class _PlaybackHostState extends State<PlaybackHost> {
   _Session? _session;
   final _closed = _Pulse();
 
+  /// Barre de musique : hors du navigateur, elle a sa propre zone de focus.
+  final _barScope = FocusScopeNode(debugLabel: 'mini-bar');
+  final _barToggle = FocusNode(debugLabel: 'mini-bar.toggle');
+  final _barTimeline = FocusNode(debugLabel: 'mini-bar.timeline');
+
   // Apparence des sous-titres gardée d'une lecture à l'autre (session).
   SubtitleStyle _subtitleStyle = const SubtitleStyle();
 
@@ -387,6 +411,9 @@ class _PlaybackHostState extends State<PlaybackHost> {
     _closed.dispose();
     _osdTimer?.cancel();
     _volumeOsd.dispose();
+    _barToggle.dispose();
+    _barTimeline.dispose();
+    _barScope.dispose();
     super.dispose();
   }
 
@@ -524,6 +551,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
     if (previous != null && previous.minimized) {
       // La musique jouait dans la barre : elle s'arrête ici.
       previous.engine.dispose();
+      if (!session.isAudio) _leaveBar();
       if (session.isAudio) {
         // Morceau suivant : il reste dans la barre, sans page.
         session.minimized = true;
@@ -534,7 +562,8 @@ class _PlaybackHostState extends State<PlaybackHost> {
       setState(() {});
     }
 
-    final route = _routeFor(session, open: true);
+    final route = _routeFor(session, open: true, focusSkip: _skipped);
+    _skipped = null;
     final shown = previous?.route;
     if (previous != null && shown != null && shown.isActive) {
       // Ferme d'abord ce qui est ouvert au-dessus (panneau des pistes).
@@ -547,10 +576,21 @@ class _PlaybackHostState extends State<PlaybackHost> {
     nav.push(route);
   }
 
+  /// Sens du dernier « précédent » / « suivant » choisi dans le lecteur en
+  /// grand : le lecteur du média qui arrive remet le focus dessus.
+  int? _skipped;
+
+  /// Média précédent (-1) ou suivant (1) : c'est le cœur qui tient la file.
+  void _skip(int direction) {
+    if (!(_session?.minimized ?? true)) _skipped = direction;
+    _link.send({'action': direction < 0 ? 'previous' : 'next'});
+  }
+
   /// Page du lecteur de [session], avec un fondu (changement de média
   /// fluide). [open] : ouvrir la source (faux pour rouvrir en grand une
   /// musique qui joue déjà).
-  PageRoute<void> _routeFor(_Session session, {required bool open}) {
+  PageRoute<void> _routeFor(_Session session,
+      {required bool open, int? focusSkip}) {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final duration = reduce ? Duration.zero : const Duration(milliseconds: 350);
     late final PageRoute<void> route;
@@ -564,7 +604,13 @@ class _PlaybackHostState extends State<PlaybackHost> {
         subtitleStyle: _subtitleStyle,
         onSubtitleStyleChanged: (s) => _subtitleStyle = s,
         onMinimize: session.isAudio ? () => _minimize(session) : null,
+        onQueue: queueApi == null ? null : _toggleQueue,
+        onSkip: _skip,
+        focusSkip: focusSkip,
         shouldRelease: () => !session.minimized,
+        timelineStep: session.isAudio
+            ? PlayerScreen.musicTimelineStep
+            : PlayerScreen.videoTimelineStep,
         onClosing: (last) {
           session.reporter.stop(last).whenComplete(() {
             if (mounted) _closed.fire();
@@ -605,6 +651,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
     final session = _session;
     final nav = widget.navigator.currentState;
     if (session == null || nav == null || !session.minimized) return;
+    _leaveBar();
     setState(() => session.minimized = false);
     nav.push(_routeFor(session, open: false));
   }
@@ -615,6 +662,7 @@ class _PlaybackHostState extends State<PlaybackHost> {
     final session = _session;
     if (session == null) return;
     if (session.minimized) {
+      _leaveBar();
       _session = null;
       session.reporter.stop(session.engine.state.value).whenComplete(() {
         if (mounted) _closed.fire();
@@ -630,63 +678,252 @@ class _PlaybackHostState extends State<PlaybackHost> {
     if (route.isCurrent) nav.pop();
   }
 
+  /// La page affichée ([ModalRoute] du haut), fenêtres comprises.
+  ModalRoute<dynamic>? get _topRoute {
+    Route<dynamic>? top;
+    widget.navigator.currentState?.popUntil((r) {
+      top = r;
+      return true;
+    });
+    final route = top;
+    return route is ModalRoute ? route : null;
+  }
+
+  /// Barre → page : le focus revient où il était. Avant de retirer la barre
+  /// aussi, sinon plus rien n'aurait le focus.
+  void _leaveBar() {
+    if (!_barScope.hasFocus) return;
+    final page = _topRoute?.subtreeContext;
+    if (page != null) FocusScope.of(page).requestFocus();
+  }
+
+  /// Ouvre la file d'attente, ou la ferme si elle est affichée. Musique en
+  /// grand : elle passe dans la barre, sous la file. Film : en pause le temps
+  /// de la regarder. Se termine à la fermeture de la file.
+  Future<void> _toggleQueue() async {
+    final nav = widget.navigator.currentState;
+    final api = queueApi;
+    if (nav == null || api == null) return;
+    _leaveBar();
+    if (_topRoute?.settings.name == queueRouteName) {
+      nav.pop();
+      return;
+    }
+    final session = _session;
+    if (session != null && session.isAudio && !session.minimized) {
+      _minimize(session);
+    }
+    final pause = session != null &&
+        !session.minimized &&
+        session.engine.state.value.playing;
+    if (pause) unawaited(session.engine.pause());
+    await nav.push(queueRoute(api));
+    if (pause && mounted && _session == session) await session.engine.play();
+  }
+
+  /// Touche L : la file, partout où un profil est ouvert (le lecteur en
+  /// grand la prend lui-même). Pas depuis une fenêtre.
+  bool _queueKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyL ||
+        queueApi == null ||
+        RemoteKeyHandler.fromRemote ||
+        focusedEditable() != null) {
+      return false;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        _topRoute is! PageRoute) {
+      return false;
+    }
+    _toggleQueue();
+    return true;
+  }
+
+  /// Déplacements entre la page et la barre de musique (clavier et
+  /// téléphone) :
+  ///   ↓  tout en bas de la page : dans la barre (pas depuis une fenêtre)
+  ///   ↑, Échap, Retour : de la barre à la page
+  /// Dans la barre : ↓ va à la timeline, où ← / → avancent ; ↑ en
+  /// revient aux boutons.
+  bool _moveToOrFromBar(KeyEvent event) {
+    // Touche gardée enfoncée : s'arrête en bas de la liste.
+    if (event is! KeyDownEvent) return false;
+    final key = event.logicalKey;
+    if (_barScope.hasFocus) {
+      if (key == LogicalKeyboardKey.arrowDown) {
+        _barTimeline.requestFocus();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowUp && _barTimeline.hasFocus) {
+        _barToggle.requestFocus();
+        return true;
+      }
+      if (key != LogicalKeyboardKey.arrowUp &&
+          key != LogicalKeyboardKey.escape &&
+          key != LogicalKeyboardKey.backspace &&
+          key != LogicalKeyboardKey.goBack &&
+          key != LogicalKeyboardKey.browserBack) {
+        return false;
+      }
+      _leaveBar();
+      return true;
+    }
+    if (key != LogicalKeyboardKey.arrowDown || _topRoute is! PageRoute) {
+      return false;
+    }
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused == null || focused is FocusScopeNode) return false;
+    if (!focused.focusInDirection(TraversalDirection.down)) {
+      _barToggle.requestFocus();
+    }
+    return true;
+  }
+
+  /// Touches du clavier de l'ordinateur, partout dans l'app pendant une
+  /// lecture (lecteur ouvert ou musique dans la barre) :
+  ///   Espace        lecture / pause
+  ///   + / -         volume (les flèches ne servent qu'à se déplacer)
+  ///   M             coupe / remet le son
+  ///   N / P         suivant / précédent (touches multimédia aussi)
+  ///   B             va à la barre de musique, ou en revient
+  ///   L             file d'attente, même sans lecture
+  /// Volume et suivant passent par le cœur (comme la télécommande) : le
+  /// téléphone reste à jour. Ignorées dans un champ texte, avec Ctrl / Alt,
+  /// et pour les touches venues du téléphone.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_queueKey(event)) return KeyEventResult.handled;
+    final session = _session;
+    if (session == null) return KeyEventResult.ignored;
+    if (session.minimized &&
+        focusedEditable() == null &&
+        _moveToOrFromBar(event)) {
+      return KeyEventResult.handled;
+    }
+    if (RemoteKeyHandler.fromRemote) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (focusedEditable() != null ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final repeat = event is KeyRepeatEvent;
+
+    KeyEventResult send(String action) {
+      _link.send({'action': action});
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.equal ||
+        key == LogicalKeyboardKey.add ||
+        key == LogicalKeyboardKey.numpadAdd) {
+      return send('volume_up');
+    }
+    if (key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract) {
+      return send('volume_down');
+    }
+    if (repeat) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.space) {
+      session.engine.togglePlay();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyB && session.minimized) {
+      _barScope.hasFocus ? _leaveBar() : _barToggle.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyM) {
+      return send(_muted ? 'unmute' : 'mute');
+    }
+    if (key == LogicalKeyboardKey.keyN ||
+        key == LogicalKeyboardKey.mediaTrackNext) {
+      return send('next');
+    }
+    if (key == LogicalKeyboardKey.keyP ||
+        key == LogicalKeyboardKey.mediaTrackPrevious) {
+      return send('previous');
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) => _PlaybackScope(
         closed: _closed,
         stop: _close,
         events: _link.events,
-        child: Stack(
-          children: [
-            // Musique réduite : barre flottante au-dessus des écrans, qui
-            // gardent leur fond derrière elle. Ils reçoivent sa hauteur en
-            // marge du bas (MediaQuery.padding, lue par TvSafeArea) : leur
-            // contenu s'arrête au-dessus, rien n'est caché. Le MediaQuery
-            // reste toujours là : l'app garde son état.
-            Builder(builder: (context) {
-              final mq = MediaQuery.of(context);
-              final minimized = _session?.minimized ?? false;
-              return MediaQuery(
-                data: mq.copyWith(
-                  padding: mq.padding.copyWith(
-                      bottom: minimized
-                          ? mq.padding.bottom + MiniPlayerBar.reservedHeight
-                          : mq.padding.bottom),
+        // Ne prend jamais le focus : reçoit les touches que les écrans
+        // n'ont pas prises.
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: Stack(
+            children: [
+              // Musique réduite : barre flottante au-dessus des écrans, qui
+              // gardent leur fond derrière elle. Ils reçoivent sa hauteur en
+              // marge du bas (MediaQuery.padding, lue par TvSafeArea) : leur
+              // contenu s'arrête au-dessus, rien n'est caché. Le MediaQuery
+              // reste toujours là : l'app garde son état.
+              Builder(builder: (context) {
+                final mq = MediaQuery.of(context);
+                final minimized = _session?.minimized ?? false;
+                return MediaQuery(
+                  data: mq.copyWith(
+                    padding: mq.padding.copyWith(
+                        bottom: minimized
+                            ? mq.padding.bottom + MiniPlayerBar.reservedHeight
+                            : mq.padding.bottom),
+                  ),
+                  child: widget.child,
+                );
+              }),
+              if (_session case final session? when session.minimized)
+                Positioned(
+                  left: AppSpacing.overscanH,
+                  right: AppSpacing.overscanH,
+                  bottom: AppSpacing.overscanV,
+                  child: Center(
+                    child: FocusScope(
+                      node: _barScope,
+                      child: MiniPlayerBar(
+                        engine: session.engine,
+                        title: session.source.title,
+                        toggleFocus: _barToggle,
+                        timelineFocus: _barTimeline,
+                        onExpand: _expand,
+                        onSkip: _skip,
+                        onQueue: queueApi == null ? null : _toggleQueue,
+                        onClose: _close,
+                      ),
+                    ),
+                  ),
                 ),
-                child: widget.child,
-              );
-            }),
-            if (_session case final session? when session.minimized)
+              // Jauge verticale, centrée sur le bord droit de l'écran.
               Positioned(
-                left: AppSpacing.overscanH,
+                top: 0,
+                bottom: 0,
                 right: AppSpacing.overscanH,
-                bottom: AppSpacing.overscanV,
-                child: Center(
-                  child: MiniPlayerBar(
-                    engine: session.engine,
-                    title: session.source.title,
-                    onExpand: _expand,
-                    onClose: _close,
+                child: ValueListenableBuilder(
+                  valueListenable: _volumeOsd,
+                  builder: (context, osd, _) => AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppDurations.fast,
+                    child: osd == null
+                        ? const SizedBox.shrink()
+                        : VolumeOsd(level: osd.level, muted: osd.muted),
                   ),
                 ),
               ),
-            // Jauge verticale, centrée sur le bord droit de l'écran.
-            Positioned(
-              top: 0,
-              bottom: 0,
-              right: AppSpacing.overscanH,
-              child: ValueListenableBuilder(
-                valueListenable: _volumeOsd,
-                builder: (context, osd, _) => AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : AppDurations.fast,
-                  child: osd == null
-                      ? const SizedBox.shrink()
-                      : VolumeOsd(level: osd.level, muted: osd.muted),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
 }
@@ -798,16 +1035,33 @@ class MiniPlayerBar extends StatelessWidget {
     required this.engine,
     required this.title,
     required this.onExpand,
+    this.onSkip,
+    this.onQueue,
     required this.onClose,
+    this.toggleFocus,
+    this.timelineFocus,
   });
 
   final PlaybackEngine engine;
   final String title;
+
+  /// Focus du bouton lecture / pause : l'entrée de la barre au clavier.
+  final FocusNode? toggleFocus;
+  final FocusNode? timelineFocus;
   final VoidCallback onExpand;
+
+  /// Média précédent (-1) ou suivant (1) de la file.
+  final ValueChanged<int>? onSkip;
+
+  /// Ouvre la file d'attente.
+  final VoidCallback? onQueue;
   final VoidCallback onClose;
 
-  /// Hauteur de la barre (vignette 64 + marges 2 × 8 + progression 4).
-  static const height = 84.0;
+  /// Titre et timeline, l'un sous l'autre.
+  static const _content = 72.0;
+
+  /// Hauteur de la barre (contenu + marges 2 × 8).
+  static const height = _content + 2 * AppSpacing.xs;
 
   /// Place laissée sous le contenu des écrans : la barre et un écart.
   static const reservedHeight = height + AppSpacing.sm;
@@ -831,8 +1085,9 @@ class MiniPlayerBar extends StatelessWidget {
             final progress = total > 0
                 ? (state.position.inMilliseconds / total).clamp(0.0, 1.0)
                 : 0.0;
-            Widget button(String key, IconData icon, String label,
-                    VoidCallback onTap) =>
+            Widget button(
+                    String key, IconData icon, String label, VoidCallback onTap,
+                    {FocusNode? focusNode}) =>
                 Padding(
                   padding: const EdgeInsets.only(left: AppSpacing.sm),
                   child: SizedBox(
@@ -840,6 +1095,7 @@ class MiniPlayerBar extends StatelessWidget {
                     height: 64,
                     child: FocusableCard(
                       key: ValueKey(key),
+                      focusNode: focusNode,
                       borderRadius: 999,
                       onTap: onTap,
                       semanticLabel: label,
@@ -848,59 +1104,80 @@ class MiniPlayerBar extends StatelessWidget {
                     ),
                   ),
                 );
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.md,
-                      AppSpacing.xs, AppSpacing.sm, AppSpacing.xs),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          gradient: AppBrand.gradient,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: const Icon(Icons.music_note_rounded,
-                            size: 36, color: Colors.white),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Semantics(
-                          label: l10n.miniBarLabel(title),
-                          excludeSemantics: true,
-                          child: Text(title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.title),
-                        ),
-                      ),
-                      button(
-                        'mini-bar-toggle',
-                        state.playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        state.playing ? l10n.playerPause : l10n.playerPlay,
-                        engine.togglePlay,
-                      ),
-                      button('mini-bar-expand', Icons.keyboard_arrow_up_rounded,
-                          l10n.playerExpand, onExpand),
-                      button('mini-bar-close', Icons.close_rounded,
-                          l10n.playerClose, onClose),
-                    ],
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs),
+              child: Row(
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      gradient: AppBrand.gradient,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: const Icon(Icons.music_note_rounded,
+                        size: 36, color: Colors.white),
                   ),
-                ),
-                ExcludeSemantics(
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 4,
-                    backgroundColor: AppColors.surfaceHigh,
-                    color: AppBrand.violet,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: SizedBox(
+                      height: _content,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              label: l10n.miniBarLabel(title),
+                              excludeSemantics: true,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.body
+                                        .copyWith(fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                          ),
+                          PlayerTimeline(
+                            compact: true,
+                            focusNode: timelineFocus,
+                            position: formatPlaybackTime(state.position),
+                            duration: formatPlaybackTime(state.duration),
+                            progress: progress,
+                            onStep: (direction) => engine.seek(
+                                engine.state.value.position +
+                                    PlayerScreen.musicTimelineStep * direction),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  if (onSkip case final skip?)
+                    button('mini-bar-previous', Icons.skip_previous_rounded,
+                        l10n.playerPrevious, () => skip(-1)),
+                  button(
+                    'mini-bar-toggle',
+                    state.playing
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    state.playing ? l10n.playerPause : l10n.playerPlay,
+                    engine.togglePlay,
+                    focusNode: toggleFocus,
+                  ),
+                  if (onSkip case final skip?)
+                    button('mini-bar-next', Icons.skip_next_rounded,
+                        l10n.playerNext, () => skip(1)),
+                  if (onQueue case final open?)
+                    button('mini-bar-queue', Icons.queue_music_rounded,
+                        l10n.queueTitle, open),
+                  button('mini-bar-expand', Icons.keyboard_arrow_up_rounded,
+                      l10n.playerExpand, onExpand),
+                  button('mini-bar-close', Icons.close_rounded,
+                      l10n.playerClose, onClose),
+                ],
+              ),
             );
           },
         ),

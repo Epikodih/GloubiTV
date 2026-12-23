@@ -4,6 +4,7 @@ import 'package:design_system/design_system.dart';
 import 'package:epikodi_tv/api/api.dart';
 import 'package:epikodi_tv/library/media_browse.dart';
 import 'package:epikodi_tv/library/media_details.dart';
+import 'package:epikodi_tv/widgets/done_flash.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -104,6 +105,131 @@ void main() {
       ?.findAncestorWidgetOfExactType<FocusableCard>()
       ?.semanticLabel;
 
+  group('long album', () {
+    final album = media(30, 'album', 'Long album');
+    void serveTracks({int? unknown}) => backend.on(
+        'GET',
+        '/api/media',
+        (r) => (
+              200,
+              {
+                'items': [
+                  for (var i = 1; i <= 40; i++)
+                    {
+                      ...media(100 + i, 'track', 'Morceau $i',
+                          parent: 30, number: i),
+                      if (i == unknown) 'duration_s': null,
+                    },
+                ],
+                'total': 40,
+              }
+            ));
+    String track(int i) =>
+        [fr.playTitle('Morceau $i'), '${fr.trackNumber(i)} · 3:35'].join(', ');
+
+    testWidgets('défilement rapide puis demi-tour : un appui, une ligne',
+        (tester) async {
+      serveTracks();
+      await pumpBrowse(tester, album);
+      Future<void> press(LogicalKeyboardKey key, [int times = 1]) async {
+        for (var i = 0; i < times; i++) {
+          await tester.sendKeyEvent(key);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      const down = LogicalKeyboardKey.arrowDown;
+      const up = LogicalKeyboardKey.arrowUp;
+      await press(down, 20);
+      expect(focusedLabel(), track(20));
+      await press(up);
+      expect(focusedLabel(), track(19));
+      await press(up, 9);
+      expect(focusedLabel(), track(10));
+      await press(down);
+      expect(focusedLabel(), track(11));
+      await press(up);
+      expect(focusedLabel(), track(10));
+      // À droite : « Lire ensuite », puis « Ajouter à la file ».
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(focusedLabel(), fr.playTitleNext('Morceau 10'));
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(focusedLabel(), fr.addTitleToQueue('Morceau 10'));
+      await press(down);
+      expect(focusedLabel(), fr.addTitleToQueue('Morceau 11'));
+      await press(LogicalKeyboardKey.arrowLeft, 2);
+      expect(focusedLabel(), track(11));
+      await unmount(tester);
+    });
+
+    testWidgets('« Lire ensuite » d\'une ligne : juste après, avec la coche',
+        (tester) async {
+      serveTracks();
+      await pumpBrowse(tester, album);
+      await tapKey(tester, 'next-105');
+      expect(backend.last('POST', '/api/queue')!.body, {
+        'media_ids': [105],
+        'mode': 'next',
+      });
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('next-105')),
+              matching: find.byIcon(Icons.check_circle_rounded)),
+          findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('ajouté à la file : coche et bulle, puis retour à la normale',
+        (tester) async {
+      serveTracks();
+      await pumpBrowse(tester, album);
+      final button = find.byKey(const ValueKey('queue-105'));
+      final check = find.descendant(
+          of: button, matching: find.byIcon(Icons.check_circle_rounded));
+      await tester.ensureVisible(button);
+      Focus.of(tester.element(find
+              .descendant(of: button, matching: find.byType(DoneIcon))
+              .first))
+          .requestFocus();
+      await tester.pump();
+      expect(check, findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(backend.calls('POST', '/api/queue'), hasLength(1));
+      expect(check, findsOneWidget);
+      expect(find.text(fr.addedToQueue), findsOneWidget, reason: 'la bulle');
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget,
+          reason: 'cette ligne seulement');
+      await tester.pump(DoneFlash.flashTime);
+      await tester.pump();
+      expect(check, findsNothing);
+      expect(find.text(fr.addToQueue), findsOneWidget);
+
+      // Refus : une popup, pas de coche.
+      backend.fail('POST', '/api/queue',
+          status: 403, code: 'forbidden', message: 'Refusé.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(check, findsNothing);
+      expect(find.text('Refusé.'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('durée totale, sauf si une durée manque', (tester) async {
+      serveTracks();
+      await pumpBrowse(tester, album);
+      // 40 × 3:35
+      expect(find.text(fr.totalDuration('2:23:20')), findsOneWidget);
+      await unmount(tester);
+      serveTracks(unknown: 3);
+      await pumpBrowse(tester, album);
+      expect(find.byKey(const ValueKey('section-total')), findsNothing);
+      await unmount(tester);
+    });
+  });
+
   group('série', () {
     testWidgets('saisons en pastilles, épisodes de la première saison',
         (tester) async {
@@ -143,7 +269,7 @@ void main() {
         (tester) async {
       await pumpBrowse(tester, series);
       // Lecture → (bas) une saison, choisie par le focus → (bas) son
-      // premier épisode → (droite) son bouton « Ajouter à la file ».
+      // premier épisode → (droite) « Lire ensuite », « Ajouter à la file ».
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await settle(tester);
       await tester.pumpAndSettle();
@@ -157,6 +283,9 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       expect(focusedLabel(), startsWith(fr.playTitle(first.$1)));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), fr.playTitleNext(first.$1));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
       expect(focusedLabel(), fr.addTitleToQueue(first.$1));
@@ -308,13 +437,129 @@ void main() {
       await pumpBrowse(tester, artist);
       await tapKey(tester, 'media-21');
       expect(find.text('Ouverture'), findsOneWidget);
-      expect(find.text('${fr.trackNumber(1)} · 4 min'), findsOneWidget);
+      expect(find.text('${fr.trackNumber(1)} · 3:35'), findsOneWidget);
+      expect(find.text(fr.totalDuration('3:35')), findsOneWidget);
       // Fil d'Ariane : l'artiste au-dessus de l'album.
       expect(find.byKey(const ValueKey('browse-ancestors')), findsOneWidget);
 
       await tapKey(tester, 'leaf-22');
       expect(backend.last('POST', '/api/player/play')!.json,
-          {'media_id': 22, 'resume': true, 'shuffle': false});
+          {'media_id': 22, 'resume': true});
+      await unmount(tester);
+    });
+  });
+
+  group('une file attend : « Lecture » demande', () {
+    /// [waiting] médias après celui en cours (Sintel, id 2).
+    void serveQueue(int waiting, {bool manual = true}) => backend.on(
+        'GET',
+        '/api/queue',
+        (_) => (
+              200,
+              {
+                'items': [
+                  for (var i = 0; i <= waiting; i++)
+                    {
+                      'id': 4 + i,
+                      'position': i,
+                      'manual': manual && i > 0,
+                      'media': media(2 + i, 'movie', 'Film $i'),
+                    },
+                ],
+                'current_item_id': 4,
+                'shuffle': false,
+                'repeat': 'off',
+              }
+            ));
+    Finder dialog() => find.byKey(const ValueKey('play-choice'));
+    Map<String, dynamic>? lastPlay() =>
+        backend.last('POST', '/api/player/play')?.json;
+
+    testWidgets('morceau d\'un album : « Lire maintenant » vide la file',
+        (tester) async {
+      serveQueue(2);
+      await pumpBrowse(tester, media(21, 'album', 'Premier album', parent: 20));
+      await tapKey(tester, 'leaf-22');
+      expect(dialog(), findsOneWidget);
+      expect(lastPlay(), isNull, reason: 'rien avant la réponse');
+      expect(find.text(fr.playChoiceAlbumClears), findsOneWidget);
+      // « Lire maintenant » a le focus : Entrée suffit.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(dialog(), findsNothing);
+      expect(lastPlay(), {
+        'media_id': 22,
+        'resume': true,
+        'replace_queue': true,
+      });
+
+      await tapKey(tester, 'browse-shuffle');
+      await tapKey(tester, 'play-choice-now');
+      expect(lastPlay(), {
+        'media_id': 21,
+        'resume': false,
+        'shuffle': true,
+        'replace_queue': true,
+      });
+      await unmount(tester);
+    });
+
+    testWidgets('épisode : le média en cours passe juste après',
+        (tester) async {
+      serveQueue(1);
+      await pumpBrowse(tester, series);
+      await tapKey(tester, 'leaf-12');
+      expect(find.text(fr.playChoiceCurrentAfter('Sintel')), findsOneWidget);
+      await tapKey(tester, 'play-choice-now');
+      expect(lastPlay(), {
+        'media_id': 12,
+        'resume': true,
+        'shuffle': false,
+        'current_next': true,
+      });
+      await unmount(tester);
+    });
+
+    testWidgets('lire ensuite, à la fin, ou annuler', (tester) async {
+      serveQueue(1);
+      await pumpBrowse(tester, series);
+      for (final (key, mode, done) in [
+        ('play-choice-next', 'next', fr.addedNext),
+        ('play-choice-last', 'append', fr.addedToQueue),
+      ]) {
+        await tapKey(tester, 'leaf-12');
+        await tapKey(tester, key);
+        expect(backend.last('POST', '/api/queue')!.json, {
+          'media_ids': [12],
+          'mode': mode,
+        });
+        expect(find.text(done), findsOneWidget);
+      }
+      await tapKey(tester, 'leaf-12');
+      await tapKey(tester, 'play-choice-cancel');
+      await tester.pumpAndSettle();
+      expect(dialog(), findsNothing);
+      expect(backend.calls('POST', '/api/queue'), hasLength(2));
+      expect(lastPlay(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('une suite d\'album entrée toute seule : lu sans demander',
+        (tester) async {
+      serveQueue(3, manual: false);
+      await pumpBrowse(tester, media(21, 'album', 'Premier album', parent: 20));
+      await tapKey(tester, 'leaf-22');
+      expect(dialog(), findsNothing);
+      expect(lastPlay(), {'media_id': 22, 'resume': true});
+      await unmount(tester);
+    });
+
+    testWidgets('rien n\'attend : lecture directe', (tester) async {
+      serveQueue(0);
+      await pumpBrowse(tester, series);
+      await tapKey(tester, 'leaf-12');
+      expect(dialog(), findsNothing);
+      expect(lastPlay(), {'media_id': 12, 'resume': true, 'shuffle': false});
       await unmount(tester);
     });
   });

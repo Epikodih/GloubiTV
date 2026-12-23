@@ -3,6 +3,7 @@
     {
       "id": 4,
       "position": 0,
+      "manual": true,
       "media": {
         "id": 2,
         "parent_id": null,

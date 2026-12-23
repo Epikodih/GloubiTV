@@ -31,7 +31,7 @@ use epikodi_domain::protocol::{
     TvCommand,
 };
 use epikodi_domain::queue::{
-    next_in_queue, previous_in_queue, stable_shuffle, QueueMode, RepeatMode,
+    next_in_queue, previous_in_queue, shuffled, stable_shuffle, QueueMode, RepeatMode,
 };
 use epikodi_domain::source::media_extension;
 use epikodi_domain::Id;
@@ -174,6 +174,8 @@ async fn load_item(
                 _ => 0,
             };
             s.set_current_queue_item(Some(item_id))?;
+            // Lu : plus rien à protéger.
+            s.set_queue_manual(&[item_id], false)?;
             Ok((m, start))
         })
         .await?;
@@ -360,18 +362,26 @@ pub async fn play(
                         )
                     });
             }
-            // Épisode choisi seul : toute sa saison entre dans la file, la
-            // lecture part de lui (Précédent / Suivant passent aux épisodes
-            // voisins). Un morceau, lui, entre seul : pour tout l'album, on
-            // lance l'album.
+            // Épisode ou morceau d'album choisi seul : toute sa saison, tout
+            // son album entre dans la file, la lecture part de lui
+            // (Précédent / Suivant passent aux voisins). Un morceau sans
+            // album entre seul.
             let mut chosen: Option<Id> = None;
             let media_ids: Vec<Id> = match (req.media_id, req.playlist_id, user) {
                 (Some(id), _, _) => match s.get_media(id)? {
-                    Some(m) if m.kind == MediaKind::Episode && m.parent_id.is_some() => {
-                        chosen = Some(id);
-                        vec![m.parent_id.unwrap_or(id)]
+                    Some(m) => {
+                        let group = match (m.kind, m.parent_id) {
+                            (MediaKind::Episode, parent) => parent,
+                            (MediaKind::Track, Some(parent)) => s
+                                .get_media(parent)?
+                                .filter(|p| p.kind == MediaKind::Album)
+                                .map(|p| p.id),
+                            _ => None,
+                        };
+                        chosen = group.map(|_| id);
+                        vec![group.unwrap_or(id)]
                     }
-                    _ => vec![id],
+                    None => vec![id],
                 },
                 (None, Some(pid), Some(u)) => {
                     s.get_playlist(u, pid)?.ok_or_else(|| {
@@ -409,18 +419,33 @@ pub async fn play(
                 }
                 _ => 0,
             };
-            // « Lire » ne vide plus la file : le média passe devant, juste
-            // après celui en cours (gardé pour Précédent), et ce qui
-            // attendait reste derrière. Sans lecture en cours : en tête.
-            // Les mêmes médias déjà dans la file sont retirés (pas de
-            // doublon), y compris celui en cours s'il est relancé.
+            // Le média passe devant, juste après celui en cours (gardé pour
+            // Précédent). Derrière, seuls restent les médias ajoutés exprès :
+            // la suite de l'album ou de la saison d'avant, entrée toute
+            // seule, part (tout part avec `replace_queue`). L'historique ne
+            // bouge pas. Les mêmes médias déjà dans la file sont retirés
+            // (pas de doublon), y compris celui en cours s'il est relancé.
             let current = lock(&st.player)
                 .state
                 .now_playing
                 .as_ref()
                 .and_then(|n| n.queue_item_id);
+            // Lecture arrêtée : là où la file en était.
+            let last = current.or(s.app_state()?.current_queue_item_id);
             let queue = s.queue()?;
-            let mut anchor = current.filter(|c| queue.iter().any(|i| i.id == *c));
+            let ids: Vec<Id> = queue.iter().map(|i| i.id).collect();
+            let mut history = play_order(&st, &ids, last);
+            let played = last
+                .and_then(|l| history.iter().position(|i| *i == l))
+                .map_or(0, |p| p + 1);
+            let waiting = history.split_off(played);
+            for old in queue.iter().filter(|i| waiting.contains(&i.id)) {
+                if req.replace_queue || !old.manual {
+                    s.remove_queue_item(old.id)?;
+                }
+            }
+            let queue = s.queue()?;
+            let mut anchor = last.filter(|l| queue.iter().any(|i| i.id == *l));
             if let Some(pos) = queue.iter().position(|i| Some(i.id) == anchor) {
                 if leaves.contains(&queue[pos].media_id) {
                     anchor = queue[..pos]
@@ -434,17 +459,49 @@ pub async fn play(
                 s.remove_queue_item(old.id)?;
             }
             let items = s.enqueue(&leaves, QueueMode::Next, anchor)?;
+            // Le média interrompu revient juste après (sauf s'il est
+            // lui-même relancé : il n'est alors plus dans la file).
+            if req.current_next {
+                let after = if chosen.is_some() {
+                    items.get(start)
+                } else {
+                    items.last()
+                };
+                let queue = s.queue()?;
+                let rank = |id: Id| queue.iter().position(|i| i.id == id);
+                if let (Some(cur), Some(to)) = (
+                    current.filter(|c| rank(*c).is_some()),
+                    after.and_then(|a| rank(a.id)),
+                ) {
+                    // Retiré d'abord, puis inséré : tout recule d'un rang.
+                    s.move_queue_item(cur, to as i64)?;
+                    s.set_queue_manual(&[cur], true)?;
+                    history.retain(|i| *i != cur);
+                }
+            }
             if let Some(on) = shuffle {
                 s.set_shuffle(on)?;
             }
             {
-                // nouvelle file : nouveau mélange
+                // Nouvelle file, nouveau mélange : l'historique, le média
+                // lancé, le reste de son album tiré au sort, puis ce qui
+                // avait été ajouté exprès.
+                let ids: Vec<Id> = s.queue()?.iter().map(|i| i.id).collect();
+                let group: Vec<Id> = items.iter().map(|i| i.id).collect();
+                history.retain(|i| ids.contains(i));
                 let mut p = lock(&st.player);
                 if let Some(on) = shuffle {
                     p.state.shuffle = on;
                 }
                 p.shuffle_seed = rand::thread_rng().gen();
                 p.shuffle_order.clear();
+                if p.state.shuffle {
+                    let mut order = history;
+                    order.extend(shuffled(&group, Some(items[start].id), p.shuffle_seed));
+                    let rest: Vec<Id> = ids.into_iter().filter(|i| !order.contains(i)).collect();
+                    order.extend(rest);
+                    p.shuffle_order = order;
+                }
             }
             Ok(items[start].id)
         })

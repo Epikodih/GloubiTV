@@ -27,6 +27,12 @@ class FakePlayerLink implements PlayerLink {
   @override
   Future<void> report(Map<String, dynamic> state) async => reports.add(state);
 
+  /// Commandes envoyées par la TV (`POST /api/player/command`), dans l'ordre.
+  final sent = <Map<String, dynamic>>[];
+
+  @override
+  Future<void> send(Map<String, dynamic> command) async => sent.add(command);
+
   @override
   void close() {
     closed = true;

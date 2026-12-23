@@ -10,7 +10,8 @@
 use std::path::PathBuf;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -178,6 +179,7 @@ pub async fn install(
         .await?;
     state.sync_extensions().await?;
     notify(&state, &e);
+    identify_again(&state, &e);
     Ok((StatusCode::CREATED, Json(views::extension_view(&e))))
 }
 
@@ -203,7 +205,18 @@ pub async fn update_package(
             .await?;
     state.sync_extensions().await?;
     notify(&state, &e);
+    identify_again(&state, &e);
     Ok(Json(views::extension_view(&e)))
+}
+
+/// Une extension `metadata` vient d'arriver, d'être activée ou de recevoir
+/// ses réglages (sa clé d'API…) : les médias non identifiés sont cherchés
+/// de nouveau tout de suite, sans attendre le prochain scan. Le scan ne
+/// relit que les fichiers changés, puis passe à l'enrichissement.
+fn identify_again(state: &AppState, e: &Extension) {
+    if e.kind == ExtensionType::Metadata && e.enabled {
+        super::sources::request_scan(state, None);
+    }
 }
 
 /// `PATCH /api/extensions/{id}` : activer / désactiver, réglages.
@@ -215,6 +228,7 @@ pub async fn update(
     JsonBody(req): JsonBody<UpdateExtensionRequest>,
 ) -> ApiResult<Json<ExtensionView>> {
     ctx.admin()?;
+    let reconfigured = req.settings.is_some() || req.enabled == Some(true);
     let install_dir = state.config.extensions_dir();
     let e = state
         .db(move |s| {
@@ -254,6 +268,9 @@ pub async fn update(
     state.emit(Event::ExtensionWidget {
         extension_id: e.id.clone(),
     });
+    if reconfigured {
+        identify_again(&state, &e);
+    }
     Ok(Json(views::extension_view(&e)))
 }
 
@@ -464,6 +481,59 @@ pub async fn item(
     Ok(Json(out))
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct ImageQuery {
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+/// Type d'une image d'après ses premiers octets (`None` : pas une image).
+fn image_type(b: &[u8]) -> Option<&'static str> {
+    match b {
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// `GET /api/extensions/{id}/image?url=…` : une vignette de la source,
+/// relayée par le cœur. La télécommande web ne peut pas afficher les images
+/// d'un site qui ne l'autorise pas (CORS : archive.org) ; le cœur, si.
+/// Mêmes règles que les requêtes de l'extension : permission `network`,
+/// domaines déclarés seulement ; et seulement des images.
+pub async fn image(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    QueryParams(q): QueryParams<ImageQuery>,
+) -> ApiResult<Response> {
+    unrestricted(&ctx)?;
+    running_of(&state, &id, ExtensionType::Source)?;
+    let url = short(q.url, 2000)?;
+    if !url.starts_with("https://") {
+        return Err(ApiError::validation("url", "adresse https attendue"));
+    }
+    let host = state.extensions.clone();
+    let res = tokio::task::spawn_blocking(move || host.fetch_for(&id, &url))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(|e| ApiError::not_found("image_unavailable", e))?;
+    let kind = (res.status == 200)
+        .then(|| image_type(&res.body))
+        .flatten()
+        .ok_or_else(|| ApiError::not_found("image_unavailable", "Image indisponible."))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        res.body,
+    )
+        .into_response())
+}
+
 /// `POST /api/extensions/{id}/play` : l'extension donne l'URL du flux, le
 /// cœur la fait lire par la TV. L'URL doit viser un domaine déclaré par
 /// l'extension (jamais un fichier local ni le réseau local).
@@ -584,4 +654,20 @@ pub async fn media_extra(
         }
     }
     Ok(Json(json!({ "media_id": media_id, "extra": extra })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_type;
+
+    #[test]
+    fn seules_les_images_passent() {
+        assert_eq!(image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(image_type(b"\x89PNG\r\n"), Some("image/png"));
+        assert_eq!(image_type(b"GIF89a"), Some("image/gif"));
+        assert_eq!(image_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(image_type(b"<!DOCTYPE html>"), None);
+        assert_eq!(image_type(b"<svg onload=x>"), None);
+        assert_eq!(image_type(b""), None);
+    }
 }

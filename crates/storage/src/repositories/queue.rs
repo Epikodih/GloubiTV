@@ -11,7 +11,7 @@ use super::{db_err, Store};
 
 fn read_queue(conn: &Connection) -> DomainResult<Vec<QueueItem>> {
     let mut st = conn
-        .prepare("SELECT id, media_id, position FROM queue_item ORDER BY position, id")
+        .prepare("SELECT id, media_id, position, is_manual FROM queue_item ORDER BY position, id")
         .map_err(db_err)?;
     let rows = st
         .query_map([], |r| {
@@ -19,6 +19,7 @@ fn read_queue(conn: &Connection) -> DomainResult<Vec<QueueItem>> {
                 id: r.get(0)?,
                 media_id: r.get(1)?,
                 position: r.get(2)?,
+                manual: r.get(3)?,
             })
         })
         .map_err(db_err)?;
@@ -94,6 +95,17 @@ impl QueueRepo for Store {
                 .filter(|i| new_ids.contains(&i.id))
                 .collect())
         })
+    }
+
+    fn set_queue_manual(&self, ids: &[Id], manual: bool) -> DomainResult<()> {
+        let mut st = self
+            .conn
+            .prepare("UPDATE queue_item SET is_manual = ?2 WHERE id = ?1")
+            .map_err(db_err)?;
+        for id in ids {
+            st.execute(params![id, manual]).map_err(db_err)?;
+        }
+        Ok(())
     }
 
     fn remove_queue_item(&self, id: Id) -> DomainResult<bool> {

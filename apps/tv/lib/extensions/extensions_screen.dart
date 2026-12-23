@@ -4,6 +4,7 @@ import 'package:design_system/design_system.dart';
 import 'package:epikodi_client/epikodi_client.dart' show ApiException;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
@@ -842,6 +843,10 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               const SizedBox(height: AppSpacing.md),
               for (final s in _schema) ...[
                 _field(s),
+                if (helpUrl(s) case final url?) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _HelpQr(settingKey: '${s['key']}', url: url),
+                ],
                 const SizedBox(height: AppSpacing.md),
               ],
               if (_error != null)
@@ -873,6 +878,59 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Page où obtenir la valeur d'un réglage (`help_url`), https seulement.
+String? helpUrl(Map<String, dynamic> spec) {
+  final u = spec['help_url'];
+  return u is String && u.startsWith('https://') ? u : null;
+}
+
+/// Sur la TV on ne navigue pas : un QR code à scanner avec le téléphone,
+/// et l'adresse écrite en clair.
+class _HelpQr extends StatelessWidget {
+  const _HelpQr({required this.settingKey, required this.url});
+
+  final String settingKey;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final size = MediaQuery.textScalerOf(context).scale(120);
+    return Row(
+      key: ValueKey('setting-help-$settingKey'),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: QrImageView(
+            data: url,
+            size: size,
+            padding: EdgeInsets.zero,
+            backgroundColor: Colors.white,
+            semanticsLabel: url,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.settingHelpScan, style: AppText.label),
+              const SizedBox(height: AppSpacing.xs),
+              Text(url,
+                  style: AppText.body.copyWith(
+                      color: AppColors.primary, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -107,7 +107,7 @@ PIN : 5 essais puis verrouillage 60 s (`429 pin_locked`, `details.retry_after_s`
 | `DELETE /api/sources/{id}` | adulte | supprime la source et ses médias |
 | `GET /api/sources/discover` | adulte | partages SMB annoncés en mDNS |
 | `POST /api/sources/{id}/scan?dir=` | adulte | `202` ; `dir` = scan ciblé d'un dossier |
-| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` : exactement ces dossiers (sans corps : tous) ; réponse `{"scanning": [...]}` |
+| `POST /api/sources/scan` | adulte | `202`, corps facultatif `{"uris": [...]}` : exactement ces dossiers (sans corps : tous) ; `{"reset": true}` : médiathèque vidée puis tout rescanné (`409 scan_in_progress` pendant un scan) ; réponse `{"scanning": [...]}` |
 | `POST /api/library/scan` | adulte | `202`, toutes les sources ; `409 scan_in_progress` |
 | `GET /api/library/scan` | profil | `library/scan_status.json` : scan en cours (`phase`, `current_source`, `found`, `processed`/`total`) ou bilan du dernier (ajoutés, modifiés, déplacés, disparus, ignorés, purgés, enrichis, erreurs, durée) |
 | `DELETE /api/library/scan` | adulte | `204` : arrête le scan en cours entre deux fichiers (`cancelled: true` dans le bilan) |
@@ -160,7 +160,7 @@ Le scan est toujours incrémental :
 | Route | Accès | Notes |
 |---|---|---|
 | `GET /api/player` | jeton | `player/state.json` |
-| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles, placées devant la file juste après le média en cours, sans la vider ni dupliquer ; une série reprend au premier épisode non vu), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) ; `shuffle` : `false` dans l'ordre (« Lire »), `true` mélangé depuis un élément tiré au sort (« Lecture aléatoire »), absent : mode gardé |
+| `POST /api/player/play` | profil | un seul de `media_id` (toutes ses feuilles, placées juste après le média en cours, sans dupliquer ; derrière, seuls les éléments `manual` (ajoutés par `POST /api/queue`, pas encore lus) restent, la suite de l'album ou de la saison d'avant part ; une série reprend au premier épisode non vu ; un épisode ou un morceau d'album fait entrer toute sa saison ou tout son album, lu à partir de lui), `queue_item_id`, `playlist_id` ; `resume` (vrai par défaut) ; `shuffle` : `false` dans l'ordre (« Lire »), `true` mélangé depuis un élément tiré au sort (« Lecture aléatoire »), absent : mode gardé ; `replace_queue: true` : vide la suite de la file (l'historique reste) ; `current_next: true` : le média en cours revient juste après celui qu'on lance |
 | `POST /api/player/command` | jeton | `{"action": ...}` : `play`, `pause`, `toggle`, `stop`, `next`, `previous`, `seek` (`position_s`), `seek_relative` (`delta_s`), `volume` (`level`), `volume_up`, `volume_down`, `mute`, `unmute`, `audio_track` (`id`), `subtitle_track` (`id` ou `null`), `subtitle_delay` (`delay_ms`), `shuffle` (`enabled`), `repeat` (`mode`: `off`/`one`/`all`) |
 | `POST /api/player/state` | **local** | l'app TV publie l'état réel (`status`, `position_s`, `duration_s`, pistes) ; le cœur sauvegarde la reprise (toutes les 10 s, et à la pause / l'arrêt / la fin) et enchaîne le suivant à `ended` |
 | `POST /api/player/cast` | jeton | « Envoyer vers la télé » : `{"url": "https://...", "kind": "video"|"audio", "title"?}` |

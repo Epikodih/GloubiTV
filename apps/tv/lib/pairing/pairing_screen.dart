@@ -189,7 +189,27 @@ class _PairingScreenState extends State<PairingScreen> {
   }
 
   void _onEvent(Map<String, dynamic> data) {
-    if (data['phase'] == 'pairing' || !mounted || _handedOff) return;
+    if (data['phase'] == 'pairing') return;
+    _handOff(data);
+  }
+
+  /// « Continuer sans téléphone » (Entrée) : tout se fait au clavier et à
+  /// la souris. Les comptes viennent de `GET /api/tv/status`.
+  Future<void> _skip() async {
+    if (_handedOff) return;
+    try {
+      final data = await _client.http.get('/api/tv/status');
+      if (mounted) _handOff(data, watchPhone: false);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  /// Passe à « Qui regarde ? ». [watchPhone] : un téléphone est appairé, la
+  /// TV revient à l'appairage s'il se désappaire (sans téléphone, la session
+  /// reste en phase `pairing` : rien à surveiller).
+  void _handOff(Map<String, dynamic> data, {bool watchPhone = true}) {
+    if (!mounted || _handedOff) return;
     _ticker?.cancel();
     _events?.close();
     _events = null;
@@ -235,7 +255,7 @@ class _PairingScreenState extends State<PairingScreen> {
     // (« Appairage » sur le téléphone), le serveur repasse en phase
     // `pairing` et la TV revient à son code. Session oubliée (serveur
     // redémarré) : même chose.
-    if (sessionId != null) {
+    if (sessionId != null && watchPhone) {
       void onWatch(Map<String, dynamic> d) {
         if (d['phase'] == 'pairing') backToPairing(unpair: false);
       }
@@ -303,6 +323,7 @@ class _PairingScreenState extends State<PairingScreen> {
                       remaining: _remaining,
                       cooldownLeft: _cooldownLeft,
                       onNewCode: _requestNewCode,
+                      onSkip: _skip,
                     ),
         ),
       ),

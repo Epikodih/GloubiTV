@@ -144,6 +144,29 @@ pub async fn scan_sources(
             .unwrap_or_default()
     };
     let all = state.db(|s| Ok(s.list_sources()?)).await?;
+    if req.reset {
+        // Depuis zéro : toute la médiathèque, donc tous les dossiers.
+        if !req.uris.is_empty() {
+            return Err(ApiError::validation(
+                "reset",
+                "un scan depuis zéro porte sur tous les dossiers",
+            ));
+        }
+        start_scan_with(&state, None, None, true)?;
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(ScanSourcesResponse {
+                scanning: all
+                    .iter()
+                    .map(|s| ScanningSource {
+                        id: s.id,
+                        name: s.name.clone(),
+                        uri: s.uri.clone(),
+                    })
+                    .collect(),
+            }),
+        ));
+    }
     let targets: Vec<&Source> = if req.uris.is_empty() {
         all.iter().collect()
     } else {
@@ -327,6 +350,17 @@ pub fn start_scan(
     targets: Option<Vec<Id>>,
     dir: Option<String>,
 ) -> ApiResult<ScanStatus> {
+    start_scan_with(state, targets, dir, false)
+}
+
+/// [start_scan] ; `reset` : la médiathèque est vidée au début du scan (dans
+/// sa tâche, donc jamais pendant un autre scan).
+fn start_scan_with(
+    state: &AppState,
+    targets: Option<Vec<Id>>,
+    dir: Option<String>,
+    reset: bool,
+) -> ApiResult<ScanStatus> {
     let control = Arc::new(ScanControl::default());
     let status = {
         let mut scan = lock(&state.scan);
@@ -372,6 +406,10 @@ pub fn start_scan(
         // Même si le scan panique, l'état repasse « terminé » (sinon plus
         // aucun scan ne serait possible jusqu'au redémarrage).
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if reset {
+                st.open_background_store()?.clear_library()?;
+                tracing::info!("médiathèque vidée : scan depuis zéro");
+            }
             run_scan(&st, targets.as_deref(), dir.as_deref(), &control)
         }))
         .unwrap_or_else(|_| {

@@ -2,6 +2,8 @@
 import 'package:epikodi_tv/player/playback_state.dart';
 import 'package:epikodi_tv/player/player_screen.dart';
 import 'package:epikodi_tv/player/time_format.dart';
+import 'package:epikodi_tv/widgets/idle_cursor.dart';
+import 'package:epikodi_tv/widgets/quit_corner_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -92,15 +94,31 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('contrôles masqués : → avance de 30 s et les réaffiche',
+    testWidgets('contrôles masqués : ← / → avancent sans les afficher',
         (tester) async {
       await pumpPlayer(tester);
       await tester.pump(_hide);
       await tester.pump();
+      final bar = find.byKey(const ValueKey('player-seek-bar'));
+      expect(bar, findsNothing);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump();
-      expect(engine.calls, contains('seek ${PlayerScreen.forwardStep}'));
+      const step = PlayerScreen.videoTimelineStep;
+      expect(engine.calls.where((c) => c.startsWith('seek')),
+          ['seek $step', 'seek ${step * 2}', 'seek $step']);
+      expect(find.text('Big Buck Bunny'), findsNothing);
+      expect(_focusedLabel, isNot('player.play'));
+      // Seul repère : une barre fine, qui s'efface.
+      expect(bar, findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(bar, findsNothing);
+
+      // ↓ (ou ↑) affiche les contrôles.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
       expect(find.text('Big Buck Bunny'), findsOneWidget);
       await unmount(tester);
     });
@@ -123,9 +141,96 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       expect(_focusedLabel, isNot('player.play'));
+      expect(engine.calls.where((c) => c.startsWith('seek')), isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(engine.calls, contains('seek ${PlayerScreen.forwardStep}'));
+      await unmount(tester);
+    });
+
+    testWidgets('timeline : ← / → avancent seulement quand elle a le focus',
+        (tester) async {
+      await pumpPlayer(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(_focusedLabel, 'player.timeline');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(engine.calls.where((c) => c.startsWith('seek')), [
+        'seek ${PlayerScreen.videoTimelineStep}',
+        'seek ${PlayerScreen.videoTimelineStep * 2}',
+        'seek ${PlayerScreen.videoTimelineStep}',
+      ]);
+      expect(_focusedLabel, 'player.timeline', reason: 'le focus reste');
+
+      // ↓ : retour aux boutons.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(_focusedLabel, 'player.play');
+      await unmount(tester);
+    });
+
+    testWidgets('↑ sur la timeline : masque tout de suite, même en pause',
+        (tester) async {
+      cursorHidden.value = false;
+      addTearDown(() => cursorHidden.value = false);
+      await pumpPlayer(tester);
+      await engine.pause();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(_focusedLabel, 'player.timeline');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(find.text('Big Buck Bunny'), findsNothing);
+      expect(cursorHidden.value, isTrue, reason: 'la souris aussi');
+      // Touche gardée enfoncée : les contrôles ne clignotent pas.
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(find.text('Big Buck Bunny'), findsNothing);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Big Buck Bunny'), findsOneWidget);
+      expect(_focusedLabel, 'player.play');
+      await unmount(tester);
+    });
+
+    testWidgets('icône « Quitter » masquée avec les contrôles, rendue ensuite',
+        (tester) async {
+      await pumpTv(tester, PlayerScreen(engine: engine, source: _source),
+          wrap: (child) => QuitCornerOverlay(child: child));
+      await tester.pump();
+      final quit = find.byKey(const ValueKey('quit-corner'));
+      expect(quit, findsOneWidget);
+      await tester.pump(_hide);
+      await tester.pump();
+      expect(quit, findsNothing, reason: 'rien sur l\'image');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(quit, findsOneWidget);
+      await tester.pump(_hide);
+      await tester.pump();
+      await unmount(tester);
+      expect(quitCornerVisible.value, isTrue, reason: 'lecteur fermé');
+    });
+
+    testWidgets('Espace : lecture / pause, quel que soit le bouton choisi',
+        (tester) async {
+      await pumpPlayer(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(engine.calls.last, 'pause');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(engine.calls.last, 'play');
       await unmount(tester);
     });
 

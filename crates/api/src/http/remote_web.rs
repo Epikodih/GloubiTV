@@ -13,7 +13,7 @@ use std::path::{Component, Path, PathBuf};
 
 use axum::body::Body;
 use axum::extract::{Path as UrlPath, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 
 use crate::error::ApiError;
@@ -25,17 +25,33 @@ pub async fn redirect() -> Redirect {
 }
 
 /// `GET /remote/` : la page de la télécommande.
-pub async fn index(State(state): State<AppState>) -> Response {
-    serve(&state, "index.html").await
+pub async fn index(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    serve(&state, "index.html", &headers).await
 }
 
 /// `GET /remote/{fichier}` : un fichier du build (js, wasm, polices...).
 /// Chemin inconnu sans extension : la page (adresse tapée à la main).
-pub async fn file(State(state): State<AppState>, UrlPath(path): UrlPath<String>) -> Response {
-    serve(&state, &path).await
+pub async fn file(
+    State(state): State<AppState>,
+    UrlPath(path): UrlPath<String>,
+    headers: HeaderMap,
+) -> Response {
+    serve(&state, &path, &headers).await
 }
 
-async fn serve(state: &AppState, path: &str) -> Response {
+/// Version d'un fichier du build : sa taille et sa date. Un nouveau build
+/// change la date, donc l'ETag.
+async fn etag(path: &Path, len: usize) -> String {
+    let modified = tokio::fs::metadata(path)
+        .await
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("\"{len:x}-{modified:x}\"")
+}
+
+async fn serve(state: &AppState, path: &str, request: &HeaderMap) -> Response {
     let Some(dir) = state.config.remote_web_dir.clone() else {
         return not_available();
     };
@@ -62,23 +78,33 @@ async fn serve(state: &AppState, path: &str) -> Response {
             return ApiError::not_found("route_not_found", "Fichier inconnu.").into_response()
         }
     };
-    let mut res = Response::new(Body::from(bytes));
+    // Les fichiers du build gardent le même nom d'une version à l'autre
+    // (`main.dart.js`, la police d'icônes...) : le navigateur les garde mais
+    // demande à chaque chargement s'ils ont changé (ETag). Inchangés : 304,
+    // presque rien à transférer. Après une mise à jour du serveur, le
+    // téléphone a tout de suite la nouvelle télécommande, jamais un mélange
+    // de l'ancienne et de la nouvelle.
+    let tag = etag(&target, bytes.len()).await;
+    let unchanged = request
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == tag || t.trim() == "*"));
+    let mut res = if unchanged {
+        let mut r = Response::new(Body::empty());
+        *r.status_mut() = StatusCode::NOT_MODIFIED;
+        r
+    } else {
+        Response::new(Body::from(bytes))
+    };
     let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(&target)),
     );
-    // La page et le chargeur changent à chaque build : toujours relus.
-    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    let cache = if matches!(
-        name,
-        "index.html" | "flutter_bootstrap.js" | "flutter_service_worker.js" | "version.json"
-    ) {
-        "no-cache"
-    } else {
-        "public, max-age=3600"
-    };
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Ok(v) = HeaderValue::from_str(&tag) {
+        headers.insert(header::ETAG, v);
+    }
     res
 }
 

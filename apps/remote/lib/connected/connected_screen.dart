@@ -24,8 +24,12 @@ import '../remote/pin_pad.dart';
 import '../remote/remote_events.dart';
 import '../remote/text_input_sheet.dart';
 import '../remote/tv_commands.dart';
+import '../settings/extensions_screen.dart';
+import '../settings/settings_api.dart';
+import '../settings/theme_screen.dart';
 import '../storage/remote_store.dart';
 import '../theme.dart';
+import '../theme_sync.dart';
 import '../widgets/buttons.dart';
 import '../widgets/remote_page.dart';
 
@@ -164,6 +168,12 @@ class _ConnectedScreenState extends State<ConnectedScreen>
         if (_profile == null) _tab = 0;
       });
       _playback.refreshQueue(); // file propre au profil
+      _syncTheme(); // thème du nouveau profil, comme sur la TV
+      return;
+    }
+    // Thème changé (sur la TV ou ici) : le téléphone prend le même.
+    if (event['type'] == 'preferences.changed') {
+      _syncTheme();
       return;
     }
     // Langue changée sur la TV (relayée par le cœur) : le téléphone suit.
@@ -200,9 +210,17 @@ class _ConnectedScreenState extends State<ConnectedScreen>
     _keyboardOpen = false;
   }
 
+  /// Thème du profil actif (le même que la TV) ; sans compte : « Nuit ».
+  void _syncTheme() {
+    final p = _profile;
+    themeSync.sync(_client!.http, hasAccount: p != null && !p.isGuest);
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // Retour à l'appairage : plus de profil, thème de base.
+    themeSync.reset();
     _events?.close();
     _textRequest.dispose();
     if (_client != null) _playback.dispose();
@@ -232,6 +250,7 @@ class _ConnectedScreenState extends State<ConnectedScreen>
         _profile = session.profile;
         _status = _Status.ok;
       });
+      _syncTheme();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.code == 'unauthorized') {
@@ -302,6 +321,14 @@ class _ConnectedScreenState extends State<ConnectedScreen>
       // ne peuvent pas se désynchroniser.
       case ProfileMenuAction.switchProfile:
         _commands.shortcut(TvShortcut.switchProfile);
+      case ProfileMenuAction.theme:
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ThemeScreen(api: SettingsApi(_client!.http)),
+        ));
+      case ProfileMenuAction.extensions:
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ExtensionsScreen(api: SettingsApi(_client!.http)),
+        ));
       case ProfileMenuAction.pairing:
         _confirmPairing();
       case ProfileMenuAction.info:
@@ -498,6 +525,10 @@ class _ConnectedScreenState extends State<ConnectedScreen>
                         children: [
                           ProfileMenuButton(
                             name: _profileName(l10n),
+                            account: _profile != null && !_profile!.isGuest,
+                            adult: _profile != null &&
+                                !_profile!.isGuest &&
+                                !_profile!.isRestricted,
                             onSelected: _onMenu,
                           ),
                           const SizedBox(width: AppSpacing.sm),

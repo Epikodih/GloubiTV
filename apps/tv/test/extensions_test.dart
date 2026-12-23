@@ -27,7 +27,12 @@ Map<String, dynamic> get omdb => {
       ],
       'settings': {'api_key': '••••••••', 'show_box_office': true},
       'settings_schema': [
-        {'key': 'api_key', 'label': "Clé d'API", 'type': 'secret'},
+        {
+          'key': 'api_key',
+          'label': "Clé d'API",
+          'type': 'secret',
+          'help_url': 'https://www.omdbapi.com/apikey.aspx'
+        },
         {
           'key': 'show_box_office',
           'label': 'Afficher les recettes',
@@ -58,9 +63,24 @@ void main() {
   late FixtureBackend backend;
   setUp(() {
     backend = FixtureBackend()
-      ..on('GET', '/api/extensions', (_) => (200, {'extensions': [omdb]}))
-      ..on('GET', '/api/extensions/catalog',
-          (_) => (200, {'extensions': [archiveEntry]}))
+      ..on(
+          'GET',
+          '/api/extensions',
+          (_) => (
+                200,
+                {
+                  'extensions': [omdb]
+                }
+              ))
+      ..on(
+          'GET',
+          '/api/extensions/catalog',
+          (_) => (
+                200,
+                {
+                  'extensions': [archiveEntry]
+                }
+              ))
       ..on('POST', '/api/extensions', (_) => (201, omdb))
       ..on('PATCH', '/api/extensions/{id}', (_) => (200, omdb))
       ..on('DELETE', '/api/extensions/{id}', (_) => (204, null));
@@ -69,8 +89,8 @@ void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
   Future<void> open(WidgetTester tester) async {
-    await pumpTv(tester,
-        ExtensionsScreen(api: Api(fixtureClient(backend).http)));
+    await pumpTv(
+        tester, ExtensionsScreen(api: Api(fixtureClient(backend).http)));
     await settle(tester);
   }
 
@@ -79,8 +99,8 @@ void main() {
     await open(tester);
     expect(find.text('OMDb'), findsOneWidget);
     expect(find.text(fr.statusCrashed), findsOneWidget);
-    expect(find.text(fr.lastError('bloquée (trop de calculs)')),
-        findsOneWidget);
+    expect(
+        find.text(fr.lastError('bloquée (trop de calculs)')), findsOneWidget);
     expect(find.text('Internet Archive'), findsOneWidget);
     await unmount(tester);
   });
@@ -115,6 +135,11 @@ void main() {
     await open(tester);
     await tester.tap(key('ext-settings-tv.gloubi.omdb'));
     await settle(tester);
+    // Où obtenir la clé : QR code à scanner et adresse écrite.
+    expect(key('setting-help-api_key'), findsOneWidget);
+    expect(find.text('https://www.omdbapi.com/apikey.aspx'), findsOneWidget);
+    expect(find.text(fr.settingHelpScan), findsOneWidget);
+    expect(key('setting-help-show_box_office'), findsNothing);
     await tester.tap(key('setting-show_box_office'));
     await settle(tester);
     await tester.tap(key('settings-save'));
@@ -137,13 +162,11 @@ void main() {
     await settle(tester);
     await tester.tap(key('confirm-yes'));
     await settle(tester);
-    expect(backend.last('DELETE', '/api/extensions/tv.gloubi.omdb'),
-        isNotNull);
+    expect(backend.last('DELETE', '/api/extensions/tv.gloubi.omdb'), isNotNull);
     await unmount(tester);
   });
 
-  testWidgets('carte de widget : textes, progression, boutons',
-      (tester) async {
+  testWidgets('carte de widget : textes, progression, boutons', (tester) async {
     final pressed = <String>[];
     await pumpTv(
       tester,

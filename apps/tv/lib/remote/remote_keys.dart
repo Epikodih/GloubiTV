@@ -117,6 +117,13 @@ EditableTextState? focusedEditable() {
       : null;
 }
 
+/// Sort du champ [field] : focus en dessous, sinon à droite, sinon au suivant.
+void leaveTextField(FocusNode field) {
+  if (field.focusInDirection(TraversalDirection.down)) return;
+  if (field.focusInDirection(TraversalDirection.right)) return;
+  field.nextFocus();
+}
+
 /// Décrit le champ texte qui a le focus (libellé, valeur…), ou `null`.
 TextFieldInfo? focusedTextField() {
   final state = focusedEditable();
@@ -270,14 +277,15 @@ class RemoteKeyHandler {
       ),
       SelectionChangedCause.keyboard,
     );
-    if (done) _leaveTextField(state.widget.focusNode);
+    if (!done) return;
+    // La barre de recherche va sur le premier résultat.
+    final submit = state.widget.onEditingComplete;
+    submit != null ? submit() : leaveTextField(state.widget.focusNode);
   }
 
-  void _leaveTextField(FocusNode field) {
-    if (field.focusInDirection(TraversalDirection.down)) return;
-    if (field.focusInDirection(TraversalDirection.right)) return;
-    field.nextFocus();
-  }
+  /// Vrai pendant qu'une touche de la télécommande est distribuée : les
+  /// raccourcis du clavier de l'ordinateur (Z Q S D, volume…) l'ignorent.
+  static bool fromRemote = false;
 
   /// Envoie une fausse touche au focus, puis à ses parents, comme le
   /// clavier. Vrai si un widget l'a prise.
@@ -287,14 +295,20 @@ class RemoteKeyHandler {
       logicalKey: logical,
       timeStamp: Duration.zero,
     );
-    for (var node = FocusManager.instance.primaryFocus;
-        node != null;
-        node = node.parent) {
-      final result = node.onKeyEvent?.call(node, event);
-      if (result == KeyEventResult.handled) return true;
-      if (result == KeyEventResult.skipRemainingHandlers) return false;
+    final wasRemote = fromRemote;
+    fromRemote = true;
+    try {
+      for (var node = FocusManager.instance.primaryFocus;
+          node != null;
+          node = node.parent) {
+        final result = node.onKeyEvent?.call(node, event);
+        if (result == KeyEventResult.handled) return true;
+        if (result == KeyEventResult.skipRemainingHandlers) return false;
+      }
+      return false;
+    } finally {
+      fromRemote = wasRemote;
     }
-    return false;
   }
 
   /// Déplace le focus. Rien de focalisé : premier élément. Rien dans cette
@@ -380,6 +394,7 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
   late final PlayerLink _link;
   StreamSubscription<Map<String, dynamic>>? _sub;
   late final TextFieldWatcher _watcher;
+  late final RemoteKeyHandler _handler;
   late final EpikodiClient _client =
       widget.createClient?.call() ?? EpikodiClient(baseUrl: widget.baseUrl);
 
@@ -389,7 +404,7 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
     _watcher = TextFieldWatcher(_announce);
     remotePinEntry.addListener(_pinChanged);
     appLocale.addListener(_languageChanged);
-    final handler =
+    final handler = _handler =
         RemoteKeyHandler(widget.navigator, onTextFieldOk: _watcher.resend);
     _link =
         widget.createLink?.call() ?? ServerPlayerLink(baseUrl: widget.baseUrl);
@@ -450,6 +465,39 @@ class _RemoteKeyListenerState extends State<RemoteKeyListener> {
     super.dispose();
   }
 
+  /// Z Q S D (clavier de l'ordinateur) : comme les flèches de la
+  /// télécommande, haut / gauche / bas / droite. Rien dans un champ
+  /// texte (on y tape ces lettres) ni avec Ctrl / Alt (Ctrl+Q ferme l'app).
+  static final _zqsd = {
+    LogicalKeyboardKey.keyZ: 'up',
+    LogicalKeyboardKey.keyQ: 'left',
+    LogicalKeyboardKey.keyS: 'down',
+    LogicalKeyboardKey.keyD: 'right',
+  };
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final direction = _zqsd[event.logicalKey];
+    final keyboard = HardwareKeyboard.instance;
+    if (direction == null ||
+        RemoteKeyHandler.fromRemote ||
+        focusedEditable() != null ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    _handler.press(direction);
+    return KeyEventResult.handled;
+  }
+
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: widget.child,
+      );
 }

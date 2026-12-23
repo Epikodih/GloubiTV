@@ -33,6 +33,10 @@ Future<void> setupWindow() async {
   });
 }
 
+/// Ferme l'application (bouton « Quitter », Ctrl+Q). Remplaçable dans les
+/// tests (pas de vraie fenêtre).
+Future<void> Function() quitApp = () => windowManager.close();
+
 /// F11 : bascule plein écran / fenêtre.
 Future<void> toggleFullScreen() async {
   final full = await windowManager.isFullScreen();
