@@ -589,7 +589,7 @@ class _MediaListViewState extends State<MediaListView> {
 /// Lit [m] sur la TV (en demandant d'abord si des éléments attendent dans
 /// la file).
 Future<void> playNow(BuildContext context, Media m) =>
-    playOrAsk(context, m['id'] as Object);
+    playOrAsk(context, m['id'] as Object, keepShuffle: m['kind'] == 'track');
 
 String _plural(AppLocalizations l10n, String kind) => switch (kind) {
       'movie' => l10n.tabMovies,

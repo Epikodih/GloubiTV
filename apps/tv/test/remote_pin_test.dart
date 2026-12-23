@@ -18,6 +18,9 @@ class _Link implements PlayerLink {
   Stream<Map<String, dynamic>> get events => _c.stream;
   @override
   Future<void> report(Map<String, dynamic> state) async {}
+
+  @override
+  Future<void> send(Map<String, dynamic> command) async {}
   @override
   void close() => _c.close();
 }

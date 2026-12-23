@@ -10,6 +10,7 @@ import 'package:epikodi_tv/player/server_player.dart';
 import 'package:epikodi_tv/remote/remote_keys.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/harness.dart';
@@ -329,6 +330,63 @@ void main() {
       expect(link.closed, isTrue, reason: 'connexion fermée avec l\'app');
     });
 
+    testWidgets('clavier : Z Q S D déplacent le focus, pas dans un champ',
+        (tester) async {
+      final link = FakeLink();
+      nav = GlobalKey<NavigatorState>();
+      final field = TextEditingController();
+      addTearDown(field.dispose);
+      Widget card(String name, {bool autofocus = false}) => FocusableCard(
+            autofocus: autofocus,
+            onTap: () {},
+            semanticLabel: name,
+            child: SizedBox(width: 100, height: 60, child: Text(name)),
+          );
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: nav,
+        builder: (context, child) => RemoteKeyListener(
+          baseUrl: 'http://tv.test',
+          navigator: nav,
+          createLink: () => link,
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [card('A', autofocus: true), card('B')]),
+            const SizedBox(height: 40),
+            card('C'),
+            SizedBox(
+                width: 200,
+                child:
+                    TextField(key: const ValueKey('champ'), controller: field)),
+          ]),
+        ),
+      ));
+      await tester.pump();
+      expect(focused(), 'A');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.pumpAndSettle();
+      expect(focused(), 'B');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
+      await tester.pumpAndSettle();
+      expect(focused(), 'A');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pumpAndSettle();
+      expect(focused(), 'C');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.pumpAndSettle();
+      expect(focused(), isNot('C'));
+
+      // Dans un champ texte, les lettres s'écrivent.
+      await tester.tap(find.byKey(const ValueKey('champ')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const ValueKey('champ')), 'zqsd');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pumpAndSettle();
+      expect(focusedEditable(), isNotNull, reason: 'le focus reste au champ');
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('remote.text et remote.shortcut : texte tapé et langue',
         (tester) async {
       final before = appLocale.value;
@@ -434,6 +492,9 @@ class FakeLink implements PlayerLink {
 
   @override
   Future<void> report(Map<String, dynamic> state) async {}
+
+  @override
+  Future<void> send(Map<String, dynamic> command) async {}
 
   @override
   void close() {

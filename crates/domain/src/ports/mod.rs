@@ -176,6 +176,8 @@ pub trait QueueRepo {
         mode: QueueMode,
         after: Option<Id>,
     ) -> DomainResult<Vec<QueueItem>>;
+    /// Marque des éléments comme ajoutés exprès (ou non).
+    fn set_queue_manual(&self, ids: &[Id], manual: bool) -> DomainResult<()>;
     fn remove_queue_item(&self, id: Id) -> DomainResult<bool>;
     fn move_queue_item(&self, id: Id, position: i64) -> DomainResult<bool>;
     fn clear_queue(&self) -> DomainResult<()>;
@@ -212,6 +214,10 @@ pub trait SourceRepo {
     fn source_credentials(&self, id: Id) -> DomainResult<Option<Credentials>>;
     fn set_source_status(&self, id: Id, status: SourceStatus) -> DomainResult<()>;
     fn delete_source(&self, id: Id) -> DomainResult<()>;
+    /// Vide la médiathèque avant un scan depuis zéro : tous les médias des
+    /// sources et leurs conteneurs (progression, favoris, playlists et file
+    /// d'attente liés partent avec eux). Les sources et les podcasts restent.
+    fn clear_library(&self) -> DomainResult<()>;
 }
 
 // -------------------------------------------------------------- extensions

@@ -35,6 +35,7 @@ pub fn build_view(s: &Store, state: &AppState, vis: Visibility) -> ApiResult<Que
             items.push(QueueEntry {
                 id: it.id,
                 position: it.position,
+                manual: it.manual,
                 media: views::media_item(&m),
             });
         }
@@ -104,6 +105,8 @@ pub async fn add(
                 }
                 let current = s.app_state()?.current_queue_item_id;
                 let added = s.enqueue(&ids, req.mode, current)?;
+                let new: Vec<Id> = added.iter().map(|i| i.id).collect();
+                s.set_queue_manual(&new, true)?;
                 // Aléatoire : « lire ensuite » passe vraiment juste après
                 // l'élément en cours dans l'ordre tiré ; « ajouter » va à la
                 // fin.
@@ -113,7 +116,6 @@ pub async fn add(
                         let at = current
                             .and_then(|c| p.shuffle_order.iter().position(|o| *o == c))
                             .map_or(0, |i| i + 1);
-                        let new: Vec<Id> = added.iter().map(|i| i.id).collect();
                         p.shuffle_order.retain(|o| !new.contains(o));
                         let at = at.min(p.shuffle_order.len());
                         p.shuffle_order.splice(at..at, new);

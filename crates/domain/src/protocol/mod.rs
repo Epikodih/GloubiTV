@@ -489,6 +489,9 @@ pub struct MediaIdsRequest {
 pub struct QueueEntry {
     pub id: Id,
     pub position: i64,
+    /// Ajouté exprès par quelqu'un et pas encore lu : à ne pas jeter sans
+    /// demander.
+    pub manual: bool,
     pub media: MediaItem,
 }
 
@@ -593,9 +596,15 @@ pub struct PlayRequest {
     pub shuffle: Option<bool>,
     /// « Lire maintenant » en vidant la suite de la file : ce qui attendait
     /// après le morceau en cours est retiré ; l'historique (déjà lu) reste.
-    /// Faux par défaut : le média passe devant, la suite reste derrière.
+    /// Faux par défaut : seuls les médias ajoutés exprès (`manual`) restent
+    /// derrière ; la suite de l'album ou de la saison d'avant est retirée.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replace_queue: bool,
+    /// Le média en cours, au lieu de rester dans l'historique, revient juste
+    /// après celui qu'on lance (après toutes ses feuilles pour une série ou
+    /// un album).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub current_next: bool,
 }
 
 /// Commandes de la télécommande (`POST /api/player/command`).
@@ -821,6 +830,10 @@ pub struct CreateSourceRequest {
 pub struct ScanSourcesRequest {
     #[serde(default)]
     pub uris: Vec<String>,
+    /// Scan depuis zéro : la médiathèque est vidée, puis tous les dossiers
+    /// sont rescannés (sans `uris`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reset: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

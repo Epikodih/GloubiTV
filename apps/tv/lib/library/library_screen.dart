@@ -7,6 +7,7 @@ import '../api/api.dart';
 import '../extensions/extension_widgets.dart';
 import '../extensions/extensions_screen.dart';
 import '../extensions/source_browser.dart';
+import '../player/queue_screen.dart';
 import '../player/server_player.dart';
 import '../theme/theme_controller.dart';
 import '../theme/theme_screen.dart';
@@ -14,11 +15,13 @@ import '../l10n/app_localizations.dart';
 import '../profile/profile_screen.dart';
 import '../settings/sources_screen.dart';
 import '../widgets/profile_menu.dart';
+import '../widgets/quit_corner_button.dart' show askToQuit;
 import 'library_section.dart';
 import 'home_extras.dart';
 import 'library_sidebar.dart';
 import 'media_browse.dart';
 import 'media_details.dart';
+import 'play_choice.dart';
 import 'media_views.dart';
 import 'session_lists.dart';
 import 'search_filters.dart';
@@ -77,11 +80,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// (l'âge ou la restriction ont pu changer, le serveur re-filtre).
   int _generation = 0;
 
+  /// Change quand le lecteur se ferme : « Continuer » se met à jour, la
+  /// liste affichée reste en place en attendant.
+  int _played = 0;
+  Listenable? _playerClosed;
+
+  /// Accueil : médias à continuer, chargés avec les rangées.
+  List<Map<String, dynamic>> _continue = const [];
+
   /// Le focus est dans le menu de gauche : il est déplié.
   bool _menuOpen = false;
 
   final _searchText = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'search-field');
+  final _searchSubmit = _Pulse();
 
   /// Barre de recherche + bouton des filtres : le menu s'aligne dessous.
   final _searchArea = GlobalKey();
@@ -102,6 +114,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     _searchFocus.addListener(_searchFocused);
+    queueApi = widget.api;
     _loadTheme();
   }
 
@@ -109,6 +122,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _events ??= PlaybackHost.eventsOf(context)?.listen(_onServerEvent);
+    final closed = PlaybackHost.closedOf(context);
+    if (closed == _playerClosed) return;
+    _playerClosed?.removeListener(_onPlayerClosed);
+    _playerClosed = closed?..addListener(_onPlayerClosed);
+  }
+
+  void _onPlayerClosed() {
+    if (mounted) setState(() => _played++);
+  }
+
+  /// Accueil : tout le catalogue, et les médias à continuer (sans eux si le
+  /// cœur ne répond pas).
+  Future<List<Map<String, dynamic>>> _loadHome() async {
+    final started = _isGuest
+        ? Future.value(const <Map<String, dynamic>>[])
+        : widget.api
+            .fetchContinue()
+            .catchError((_) => const <Map<String, dynamic>>[]);
+    final items = await widget.api.fetchMedia();
+    _continue = await started;
+    return items;
   }
 
   /// Thème choisi par le profil (préférences), appliqué à chaud.
@@ -167,9 +201,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    if (identical(queueApi, widget.api)) queueApi = null;
     _events?.cancel();
+    _playerClosed?.removeListener(_onPlayerClosed);
     _widgetRefresh.dispose();
     _searchFocus.dispose();
+    _searchSubmit.dispose();
     _searchText.dispose();
     super.dispose();
   }
@@ -272,7 +309,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       item: item,
       guestLists: _isGuest ? _guestLists : null,
       onPlay: (media, {required resume}) =>
-          widget.api.play(media['id'], resume: resume),
+          playOrAsk(context, widget.api, media, resume: resume),
     );
     if (changed && mounted && _section.list != null) {
       setState(() => _generation++);
@@ -289,6 +326,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           api: api,
           controller: _searchText,
           filters: _filters,
+          submitted: _searchSubmit,
           onOpen: _openMedia);
     }
     if (section == LibrarySection.online) {
@@ -299,11 +337,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final widgets = HomeWidgets(api: api, refresh: _widgetRefresh);
     return MediaLoader(
       key: key,
-      request: key,
-      load: () => _isGuest && section.list != null
-          ? Future.value(_guestLists
-              .items(section.list == 'favorites' ? 'favorite' : 'watchlist'))
-          : api.fetchMedia(kind: section.kind, list: section.list),
+      request: home || section == LibrarySection.continueWatching
+          ? (key, _played)
+          : key,
+      load: () => switch (section) {
+        LibrarySection.home => _loadHome(),
+        LibrarySection.continueWatching => api.fetchContinue(),
+        _ when _isGuest && section.list != null => Future.value(_guestLists
+            .items(section.list == 'favorites' ? 'favorite' : 'watchlist')),
+        _ => api.fetchMedia(kind: section.kind, list: section.list),
+      },
       emptyIcon: home ? Icons.video_library_outlined : section.icon,
       emptyText: section.emptyText(l10n),
       builder: (context, items) => home
@@ -330,6 +373,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     return MediaRows(
       items: items,
+      continueItems: _continue,
       baseUrl: widget.api.baseUrl,
       autofocusFirst: hero == null,
       onOpen: _openMedia,
@@ -366,114 +410,129 @@ class _LibraryScreenState extends State<LibraryScreen> {
     // réduit à son icône, pour laisser la place à la barre de recherche.
     final narrow = MediaQuery.sizeOf(context).width < scaler.scale(1400);
 
-    return Scaffold(
-      body: BrandBackground(
-        // La barre de musique flotte au-dessus des cartes, qui passent
-        // dessous (pas de bande vide qui les coupe).
-        child: TvSafeArea(
-          extendBehindBottomBar: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    GloubiLogo(size: narrow ? 40 : 56),
-                    SizedBox(width: narrow ? AppSpacing.sm : AppSpacing.lg),
-                    Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints:
-                              BoxConstraints(maxWidth: scaler.scale(960)),
-                          child: Row(
-                            key: _searchArea,
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: searchHeight,
-                                  child: SearchField(
-                                    controller: _searchText,
-                                    focusNode: _searchFocus,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              SearchFilterButton(
-                                filters: _filters,
-                                loadGenres: _loadGenres,
-                                onChanged: _filtersChanged,
-                                height: searchHeight,
-                                alignTo: _searchArea,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: narrow ? AppSpacing.sm : AppSpacing.lg),
-                    ProfileMenuButton(
-                      name: name,
-                      onProfile: _openProfile,
-                      onSwitchProfile: widget.onChangeProfile,
-                      onPairing: widget.onBackToPairing,
-                      onSettings: _canChangeSettings ? _openSettings : null,
-                      onTheme: _openTheme,
-                      onExtensions: _isAdult ? _openExtensions : null,
-                    ),
-                  ],
+    // Retour (Échap, téléphone, souris) s'arrête à l'accueil : une autre
+    // rubrique y revient, l'accueil propose de quitter l'application. Quitter
+    // le profil, qui coupe la lecture, passe par le menu du profil.
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (popped) return;
+          _section == LibrarySection.home
+              ? askToQuit(context)
+              : _select(LibrarySection.home);
+        },
+        child: Scaffold(
+          body: BrandBackground(
+            // La barre de musique flotte au-dessus des cartes, qui passent
+            // dessous (pas de bande vide qui les coupe).
+            child: TvSafeArea(
+              extendBehindBottomBar: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, box) => Stack(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Positioned.fill(
-                          left: collapsed + AppSpacing.md,
-                          child: ClipRect(
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(end: shift),
-                              duration: reduce
-                                  ? Duration.zero
-                                  : LibrarySidebar.openDuration,
-                              curve: LibrarySidebar.openCurve,
-                              builder: (context, dx, child) =>
-                                  Transform.translate(
-                                      offset: Offset(dx, 0), child: child),
-                              child: _content(l10n),
+                        GloubiLogo(size: narrow ? 40 : 56),
+                        SizedBox(width: narrow ? AppSpacing.sm : AppSpacing.lg),
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints:
+                                  BoxConstraints(maxWidth: scaler.scale(960)),
+                              child: Row(
+                                key: _searchArea,
+                                children: [
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: searchHeight,
+                                      child: SearchField(
+                                        controller: _searchText,
+                                        focusNode: _searchFocus,
+                                        onSubmit: _searchSubmit.fire,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  SearchFilterButton(
+                                    filters: _filters,
+                                    loadGenres: _loadGenres,
+                                    onChanged: _filtersChanged,
+                                    height: searchHeight,
+                                    alignTo: _searchArea,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        // Hauteur du menu = ses entrées (défile si l'écran
-                        // est trop petit).
-                        Positioned(
-                          left: 0,
-                          top: 0,
-                          child: ConstrainedBox(
-                            constraints:
-                                BoxConstraints(maxHeight: box.maxHeight),
-                            child: LibrarySidebar(
-                              selected: _section,
-                              onSelect: _select,
-                              showOnline: _isAdult,
-                              onOpenChanged: (open) =>
-                                  setState(() => _menuOpen = open),
-                            ),
-                          ),
+                        SizedBox(width: narrow ? AppSpacing.sm : AppSpacing.lg),
+                        ProfileMenuButton(
+                          name: name,
+                          onProfile: _openProfile,
+                          onSwitchProfile: widget.onChangeProfile,
+                          onPairing: widget.onBackToPairing,
+                          onQueue: () => Navigator.of(context)
+                              .push(queueRoute(widget.api)),
+                          onSettings: _canChangeSettings ? _openSettings : null,
+                          onTheme: _openTheme,
+                          onExtensions: _isAdult ? _openExtensions : null,
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: AppSpacing.md),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) => Stack(
+                          children: [
+                            Positioned.fill(
+                              left: collapsed + AppSpacing.md,
+                              child: ClipRect(
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(end: shift),
+                                  duration: reduce
+                                      ? Duration.zero
+                                      : LibrarySidebar.openDuration,
+                                  curve: LibrarySidebar.openCurve,
+                                  builder: (context, dx, child) =>
+                                      Transform.translate(
+                                          offset: Offset(dx, 0), child: child),
+                                  child: _content(l10n),
+                                ),
+                              ),
+                            ),
+                            // Hauteur du menu = ses entrées (défile si l'écran
+                            // est trop petit).
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              child: ConstrainedBox(
+                                constraints:
+                                    BoxConstraints(maxHeight: box.maxHeight),
+                                child: LibrarySidebar(
+                                  selected: _section,
+                                  onSelect: _select,
+                                  showOnline: _isAdult,
+                                  showContinue: !_isGuest,
+                                  onOpenChanged: (open) =>
+                                      setState(() => _menuOpen = open),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
 

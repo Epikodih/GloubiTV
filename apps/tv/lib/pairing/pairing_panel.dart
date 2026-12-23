@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/app_localizations.dart';
 import '../widgets/language_button.dart';
+import '../widgets/pill_button.dart';
 
 /// Panneau d'appairage de l'app TV (purement visuel, sans logique réseau).
 /// Deux colonnes, sans défilement :
@@ -22,7 +23,12 @@ class PairingPanel extends StatelessWidget {
     required this.remaining,
     required this.cooldownLeft,
     required this.onNewCode,
+    this.onSkip,
   });
+
+  /// « Continuer sans téléphone » (focus au départ : Entrée suffit).
+  /// Absent si null.
+  final VoidCallback? onSkip;
 
   /// Code à 6 chiffres.
   final String code;
@@ -90,6 +96,7 @@ class PairingPanel extends StatelessWidget {
                   child: _Info(
                     cooldownLeft: cooldownLeft,
                     onNewCode: onNewCode,
+                    onSkip: onSkip,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xl),
@@ -127,10 +134,15 @@ class PairingPanel extends StatelessWidget {
 
 /// Colonne de gauche : logo, titre, une phrase, boutons.
 class _Info extends StatelessWidget {
-  const _Info({required this.cooldownLeft, required this.onNewCode});
+  const _Info({
+    required this.cooldownLeft,
+    required this.onNewCode,
+    this.onSkip,
+  });
 
   final int cooldownLeft;
   final VoidCallback onNewCode;
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -151,16 +163,40 @@ class _Info extends StatelessWidget {
           style: AppText.body.copyWith(color: AppColors.textMuted),
         ),
         const SizedBox(height: AppSpacing.lg),
-        // Le Wrap fait passer « Nouveau code » sous la langue si la colonne
-        // est très étroite.
-        Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            LanguageButton(height: buttonHeight),
-            _NewCodeButton(cooldownLeft: cooldownLeft, onNewCode: onNewCode),
-          ],
+        // Les deux lignes ont la même largeur : celle de la plus longue.
+        IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  LanguageButton(height: buttonHeight),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: _NewCodeButton(
+                      cooldownLeft: cooldownLeft,
+                      onNewCode: onNewCode,
+                      // Sans téléphone possible : c'est ce bouton-là qui a
+                      // le focus.
+                      autofocus: onSkip == null,
+                    ),
+                  ),
+                ],
+              ),
+              if (onSkip != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                PillButton(
+                  key: const ValueKey('pairing-skip'),
+                  autofocus: true,
+                  // Sans zoom : il dépasserait de la ligne du dessus.
+                  focusScale: 1,
+                  icon: Icons.keyboard_rounded,
+                  text: l10n.continueWithoutPhone,
+                  onTap: onSkip!,
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     );
@@ -170,10 +206,15 @@ class _Info extends StatelessWidget {
 /// Bouton « Nouveau code » en pilule dégradée.
 /// Le focus (contour blanc + zoom) vient de FocusableCard.
 class _NewCodeButton extends StatelessWidget {
-  const _NewCodeButton({required this.cooldownLeft, required this.onNewCode});
+  const _NewCodeButton({
+    required this.cooldownLeft,
+    required this.onNewCode,
+    this.autofocus = true,
+  });
 
   final int cooldownLeft;
   final VoidCallback onNewCode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +225,8 @@ class _NewCodeButton extends StatelessWidget {
     // Pendant le délai : le bouton garde le focus mais ne réagit pas.
     // L'état est annoncé par l'icône ET le texte (pas seulement l'opacité).
     return FocusableCard(
-      autofocus: true,
+      autofocus: autofocus,
+      focusScale: 1,
       borderRadius: 999,
       onTap: cooling ? null : onNewCode,
       semanticLabel:
@@ -198,6 +240,7 @@ class _NewCodeButton extends StatelessWidget {
           decoration: BoxDecoration(gradient: AppBrand.gradient),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(

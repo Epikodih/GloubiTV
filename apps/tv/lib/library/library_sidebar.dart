@@ -1,7 +1,9 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/quit_corner_button.dart' show focusQuitCorner;
 import 'library_section.dart';
 
 /// Menu de gauche de la médiathèque : accueil, listes du profil
@@ -12,6 +14,7 @@ import 'library_section.dart';
 ///   montre les libellés quand le focus y entre ([onOpenChanged]).
 /// - En entrant, le focus va sur l'entrée affichée. Ensuite, passer sur une
 ///   entrée l'affiche tout de suite à droite, sans valider.
+/// - ↓ sur la dernière entrée : l'icône « Quitter », juste en dessous.
 /// - Sa hauteur suit ses entrées (pas de vide en bas).
 /// Les paramètres du media center sont dans le menu du profil (en haut à
 /// droite), pas ici.
@@ -24,7 +27,11 @@ class LibrarySidebar extends StatefulWidget {
     required this.onSelect,
     required this.onOpenChanged,
     this.showOnline = false,
+    this.showContinue = true,
   });
+
+  /// Affiche « Continuer » (pas pour un invité : rien n'est retenu).
+  final bool showContinue;
 
   /// Affiche « Sources en ligne » (comptes sans restriction).
   final bool showOnline;
@@ -83,10 +90,24 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
       // On entre dans le menu : sur l'entrée affichée, pas sur la plus
       // proche (qui changerait la liste sans le vouloir).
       _setOpen(true);
-      if (section != widget.selected) _nodes[widget.selected]!.requestFocus();
+      // La recherche n'a pas d'entrée : on reste où l'on arrive.
+      if (section != widget.selected) _nodes[widget.selected]?.requestFocus();
       return;
     }
     widget.onSelect(section);
+  }
+
+  /// Touche gardée enfoncée : s'arrête sur la dernière entrée.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final last = widget.showOnline
+        ? LibrarySidebar.sections.last
+        : LibrarySidebar.sections.lastWhere((s) => s != LibrarySection.online);
+    return event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.arrowDown &&
+            _nodes[last]!.hasFocus &&
+            focusQuitCorner()
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   @override
@@ -98,6 +119,9 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
     final children = <Widget>[];
     for (final section in LibrarySidebar.sections) {
       if (section == LibrarySection.online && !widget.showOnline) continue;
+      if (section == LibrarySection.continueWatching && !widget.showContinue) {
+        continue;
+      }
       if (section == LibrarySection.movies ||
           section == LibrarySection.online) {
         children.add(Padding(
@@ -128,6 +152,7 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
+      onKeyEvent: _onKey,
       onFocusChange: (inside) {
         if (!inside) _setOpen(false);
       },

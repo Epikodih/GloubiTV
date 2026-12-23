@@ -100,16 +100,17 @@ class LibraryApi {
   /// [shuffle] : `false` (« Lire ») dans l'ordre, le mode aléatoire est
   /// coupé ; `true` (« Lecture aléatoire ») mélangé, depuis un élément tiré
   /// au sort.
+  /// [shuffle] `null` : le mode en cours est gardé.
   /// [replaceQueue] : la suite de la file est retirée d'abord (l'historique
   /// reste) — « Lire maintenant (vide la file) ».
   Future<Map<String, dynamic>> play(Object mediaId,
           {bool resume = true,
-          bool shuffle = false,
+          bool? shuffle = false,
           bool replaceQueue = false}) =>
       _http.post('/api/player/play', body: {
         'media_id': mediaId,
         'resume': resume,
-        'shuffle': shuffle,
+        if (shuffle != null) 'shuffle': shuffle,
         if (replaceQueue) 'replace_queue': true,
       });
 

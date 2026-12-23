@@ -111,6 +111,22 @@ impl SourceRepo for Store {
         Ok(())
     }
 
+    fn clear_library(&self) -> DomainResult<()> {
+        self.transaction(|tx| {
+            tx.execute("DELETE FROM media WHERE source_id IS NOT NULL", [])
+                .map_err(db_err)?;
+            for _ in 0..3 {
+                tx.execute(
+                    "DELETE FROM media WHERE uri IS NULL AND kind <> 'podcast'
+                     AND NOT EXISTS (SELECT 1 FROM media c WHERE c.parent_id = media.id)",
+                    [],
+                )
+                .map_err(db_err)?;
+            }
+            Ok(())
+        })
+    }
+
     fn delete_source(&self, id: Id) -> DomainResult<()> {
         self.transaction(|tx| {
             // Les médias de la source partent avec elle, puis les conteneurs

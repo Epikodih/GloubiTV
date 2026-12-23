@@ -6,6 +6,7 @@ import 'package:epikodi_tv/player/playback_state.dart';
 import 'package:epikodi_tv/player/player_screen.dart';
 import 'package:epikodi_tv/player/server_player.dart';
 import 'package:epikodi_tv/player/subtitle_style.dart';
+import 'package:epikodi_tv/remote/remote_keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -42,11 +43,14 @@ void main() {
   /// Moteur du dernier lecteur ouvert.
   FakeEngine engine() => engines.last;
 
-  Future<void> pumpHost(WidgetTester tester) async {
-    final navigator = GlobalKey<NavigatorState>();
+  late GlobalKey<NavigatorState> navigator;
+
+  Future<void> pumpHost(WidgetTester tester,
+      {Widget home = const Scaffold(body: Text('Accueil'))}) async {
+    navigator = GlobalKey<NavigatorState>();
     await pumpTv(
       tester,
-      const Scaffold(body: Text('Accueil')),
+      home,
       navigatorKey: navigator,
       wrap: (child) => PlaybackHost(
         navigator: navigator,
@@ -360,6 +364,204 @@ void main() {
       await unmount(tester);
     });
 
+    group('barre de musique au clavier', () {
+      String? focused() => FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<FocusableCard>()
+          ?.semanticLabel;
+
+      Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await settle(tester);
+      }
+
+      /// Deux boutons l'un sous l'autre, et une musique dans la barre.
+      Future<void> pumpBar(WidgetTester tester) async {
+        await pumpHost(tester,
+            home: Scaffold(
+              body: Column(children: [
+                for (final t in ['haut', 'bas'])
+                  FocusableCard(
+                      autofocus: t == 'haut',
+                      semanticLabel: t,
+                      onTap: () {},
+                      child: Text(t)),
+              ]),
+            ));
+        await send(tester, load('/musique/a.mp3', 'Ouverture'));
+        await press(tester, LogicalKeyboardKey.escape);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const ValueKey('mini-player-bar')), findsOneWidget);
+        expect(focused(), 'haut');
+      }
+
+      testWidgets('↓ en bas de la page y va, ↑ ou Échap en revient',
+          (tester) async {
+        await pumpBar(tester);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(), 'bas', reason: 'd\'abord la page');
+        for (final back in [
+          LogicalKeyboardKey.arrowUp,
+          LogicalKeyboardKey.escape,
+        ]) {
+          await press(tester, LogicalKeyboardKey.arrowDown);
+          expect(focused(), anyOf(fr.playerPause, fr.playerPlay));
+          await press(tester, LogicalKeyboardKey.arrowRight);
+          expect(focused(), fr.playerNext);
+          await press(tester, back);
+          expect(focused(), 'bas');
+        }
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focused(), 'haut');
+        await unmount(tester);
+      });
+
+      testWidgets('précédent / suivant dans la barre', (tester) async {
+        await pumpBar(tester);
+        link.sent.clear();
+        await press(tester, LogicalKeyboardKey.keyB);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.enter);
+        // Morceau suivant : même barre, le focus reste sur le bouton.
+        await send(tester, load('/musique/b.mp3', 'Suite'));
+        expect(find.text('Suite'), findsOneWidget);
+        expect(focused(), fr.playerNext);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(link.sent, [
+          {'action': 'next'},
+          {'action': 'previous'},
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets(
+          'lecteur en grand : fermer à gauche, lecture au milieu, le reste à '
+          'droite', (tester) async {
+        await pumpHost(tester);
+        await send(tester, load('/musique/a.mp3', 'Ouverture'));
+        double x(String key) =>
+            tester.getCenter(find.byKey(ValueKey('player-$key'))).dx;
+        final play = tester
+            .getCenter(find.byWidget(FocusManager
+                .instance.primaryFocus!.context!
+                .findAncestorWidgetOfExactType<FocusableCard>()!))
+            .dx;
+        expect(play, closeTo(960, 1), reason: 'lecture bien au centre');
+        final order = [x('close'), x('previous'), play, x('next')];
+        order.addAll([x('tracks'), x('minimize')]);
+        expect(order, [...order]..sort());
+
+        // « Suivant » : le lecteur du média suivant garde le focus dessus.
+        link.sent.clear();
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(focused(), fr.playerNext);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(link.sent, [
+          {'action': 'next'},
+        ]);
+        await send(tester, load('/musique/b.mp3', 'Suite'));
+        expect(focused(), fr.playerNext);
+        // Enchaînement normal : sur lecture / pause, comme avant.
+        await send(tester, load('/musique/c.mp3', 'Fin'));
+        expect(focused(), anyOf(fr.playerPause, fr.playerPlay));
+        await unmount(tester);
+      });
+
+      testWidgets('timeline de la barre : ↓ y va, ← / → avancent de 5 s',
+          (tester) async {
+        await pumpBar(tester);
+        String? node() => FocusManager.instance.primaryFocus?.debugLabel;
+        await press(tester, LogicalKeyboardKey.keyB);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(node(), 'mini-bar.timeline');
+        engine().calls.clear();
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(engine().calls, [
+          'seek ${const Duration(seconds: 5)}',
+          'seek ${const Duration(seconds: 10)}',
+          'seek ${const Duration(seconds: 5)}',
+        ]);
+        expect(find.byType(PlayerScreen), findsNothing);
+        expect(node(), 'mini-bar.timeline');
+        // ↑ : boutons, puis page. ← depuis « précédent » y va aussi.
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(node(), 'mini-bar.toggle');
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(focused(), fr.playerPrevious);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(node(), 'mini-bar.timeline');
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focused(), 'haut');
+        // Entière : loin des coins arrondis de la barre.
+        final bar =
+            tester.getRect(find.byKey(const ValueKey('mini-player-bar')));
+        final line =
+            tester.getRect(find.byKey(const ValueKey('player-timeline')));
+        expect(line.left - bar.left, greaterThan(64));
+        expect(line.bottom, lessThanOrEqualTo(bar.bottom - AppSpacing.xs));
+        await unmount(tester);
+      });
+
+      testWidgets('↓ du téléphone y va aussi', (tester) async {
+        await pumpBar(tester);
+        final remote = RemoteKeyHandler(navigator);
+        for (var i = 0; i < 2; i++) {
+          remote.press('down');
+          await settle(tester);
+        }
+        expect(focused(), anyOf(fr.playerPause, fr.playerPlay));
+        remote.press('up');
+        await settle(tester);
+        expect(focused(), 'bas');
+        await unmount(tester);
+      });
+
+      testWidgets('B : y va de partout, B en revient', (tester) async {
+        await pumpBar(tester);
+        await press(tester, LogicalKeyboardKey.keyB);
+        expect(focused(), anyOf(fr.playerPause, fr.playerPlay));
+        await press(tester, LogicalKeyboardKey.keyB);
+        expect(focused(), 'haut');
+        await unmount(tester);
+      });
+
+      testWidgets('fermer la barre rend le focus à la page', (tester) async {
+        await pumpBar(tester);
+        await press(tester, LogicalKeyboardKey.keyB);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(focused(), fr.playerClose);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(find.byKey(const ValueKey('mini-player-bar')), findsNothing);
+        expect(focused(), 'haut');
+        await unmount(tester);
+      });
+
+      testWidgets('↓ dans une fenêtre ouverte : ne va pas dans la barre',
+          (tester) async {
+        await pumpBar(tester);
+        showDialog<void>(
+          context: navigator.currentContext!,
+          builder: (_) => Dialog(
+              child: FocusableCard(
+                  autofocus: true,
+                  semanticLabel: 'fenêtre',
+                  onTap: () {},
+                  child: const Text('x'))),
+        );
+        await settle(tester);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(), 'fenêtre');
+        await unmount(tester);
+      });
+    });
+
     testWidgets('vidéo : pas de bouton Réduire, Retour ferme', (tester) async {
       await pumpHost(tester);
       await send(tester, load('/films/a.mkv', 'A'));
@@ -369,6 +571,92 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(engine().disposed, isTrue);
       expect(find.byKey(const ValueKey('mini-player-bar')), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('clavier : + / -, M, N, P passent par le cœur, pas les flèches',
+        (tester) async {
+      await pumpHost(tester);
+      await send(tester, load('/films/a.mkv', 'Film'));
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      for (final key in [
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.equal,
+        LogicalKeyboardKey.numpadSubtract,
+        LogicalKeyboardKey.keyM,
+        LogicalKeyboardKey.keyN,
+        LogicalKeyboardKey.keyP,
+      ]) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.pump();
+      expect([
+        for (final c in link.sent) c['action']
+      ], [
+        'volume_up',
+        'volume_down',
+        'mute',
+        'next',
+        'previous',
+      ]);
+
+      // Son coupé (renvoyé par le cœur) : M le remet.
+      link.command({'action': 'volume', 'level': 40, 'muted': true});
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      expect(link.sent.last['action'], 'unmute');
+      await tester.pump(const Duration(seconds: 3));
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'clavier : musique dans la barre, Espace et + / - partout, ↑ / ↓ naviguent',
+        (tester) async {
+      await pumpHost(tester);
+      await send(tester, load('/musique/a.mp3', 'Ouverture'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('mini-player-bar')), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(engine().calls.last, 'pause');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+      await tester.pump();
+      expect([for (final c in link.sent) c['action']], ['volume_down'],
+          reason: '↑ reste la navigation hors du lecteur');
+      await unmount(tester);
+    });
+
+    testWidgets('timeline : pas de 10 s pour un film, 5 s pour une musique',
+        (tester) async {
+      await pumpHost(tester);
+      for (final (uri, step) in [
+        ('/films/a.mkv', const Duration(seconds: 10)),
+        ('/musique/a.mp3', const Duration(seconds: 5)),
+      ]) {
+        await send(tester, load(uri, 'Média'));
+        engine().calls.clear();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        expect(engine().calls, ['seek $step'], reason: uri);
+      }
+      await unmount(tester);
+    });
+
+    testWidgets('clavier : sans lecture, les touches ne font rien',
+        (tester) async {
+      await pumpHost(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pump();
+      expect(link.sent, isEmpty);
       await unmount(tester);
     });
 

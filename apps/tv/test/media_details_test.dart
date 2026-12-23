@@ -105,6 +105,10 @@ void main() {
   test('durée : minutes, puis heures et minutes', () {
     expect(formatDuration(fr, 596), '10 min');
     expect(formatDuration(fr, 6000), '1 h 40 min');
+    // Son, ou moins d'une minute : à la seconde (jamais « 0 min »).
+    expect(formatDuration(fr, 12), '0:12');
+    expect(formatDuration(fr, 215, kind: 'track'), '3:35');
+    expect(formatDuration(fr, 3735, kind: 'album'), '1:02:15');
     expect(formatDuration(en, 3600), '1 h 0 min');
   });
 

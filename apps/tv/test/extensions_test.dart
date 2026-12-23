@@ -63,9 +63,24 @@ void main() {
   late FixtureBackend backend;
   setUp(() {
     backend = FixtureBackend()
-      ..on('GET', '/api/extensions', (_) => (200, {'extensions': [omdb]}))
-      ..on('GET', '/api/extensions/catalog',
-          (_) => (200, {'extensions': [archiveEntry]}))
+      ..on(
+          'GET',
+          '/api/extensions',
+          (_) => (
+                200,
+                {
+                  'extensions': [omdb]
+                }
+              ))
+      ..on(
+          'GET',
+          '/api/extensions/catalog',
+          (_) => (
+                200,
+                {
+                  'extensions': [archiveEntry]
+                }
+              ))
       ..on('POST', '/api/extensions', (_) => (201, omdb))
       ..on('PATCH', '/api/extensions/{id}', (_) => (200, omdb))
       ..on('DELETE', '/api/extensions/{id}', (_) => (204, null));
@@ -74,8 +89,8 @@ void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
   Future<void> open(WidgetTester tester) async {
-    await pumpTv(tester,
-        ExtensionsScreen(api: Api(fixtureClient(backend).http)));
+    await pumpTv(
+        tester, ExtensionsScreen(api: Api(fixtureClient(backend).http)));
     await settle(tester);
   }
 
@@ -84,8 +99,8 @@ void main() {
     await open(tester);
     expect(find.text('OMDb'), findsOneWidget);
     expect(find.text(fr.statusCrashed), findsOneWidget);
-    expect(find.text(fr.lastError('bloquée (trop de calculs)')),
-        findsOneWidget);
+    expect(
+        find.text(fr.lastError('bloquée (trop de calculs)')), findsOneWidget);
     expect(find.text('Internet Archive'), findsOneWidget);
     await unmount(tester);
   });
@@ -147,13 +162,11 @@ void main() {
     await settle(tester);
     await tester.tap(key('confirm-yes'));
     await settle(tester);
-    expect(backend.last('DELETE', '/api/extensions/tv.gloubi.omdb'),
-        isNotNull);
+    expect(backend.last('DELETE', '/api/extensions/tv.gloubi.omdb'), isNotNull);
     await unmount(tester);
   });
 
-  testWidgets('carte de widget : textes, progression, boutons',
-      (tester) async {
+  testWidgets('carte de widget : textes, progression, boutons', (tester) async {
     final pressed = <String>[];
     await pumpTv(
       tester,

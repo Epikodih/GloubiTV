@@ -465,3 +465,71 @@ async fn dossier_avec_espaces_et_accents_adresse_encodee() {
     let scan = wait_scan(&app, &r).await;
     assert_eq!(scan["unchanged"], 2, "{scan}");
 }
+
+#[tokio::test]
+async fn scan_depuis_zero_vide_la_mediatheque_puis_rescanne() {
+    let app = TestApp::new();
+    let r = admin(&app).await;
+    let media = app.dir.path().join("zero");
+    fs::create_dir_all(&media).unwrap();
+    fs::write(media.join("Sintel (2010).mkv"), b"sintel").unwrap();
+    fs::write(media.join("big_buck_bunny_1080p.mp4"), b"bunny").unwrap();
+    app.post("/api/sources", json!({"uri": file_uri(&media)}), &r)
+        .await;
+    wait_scan(&app, &r).await;
+    let (_, list) = app.get("/api/media?kind=movie", &r).await;
+    let ids: Vec<i64> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2, "{list}");
+    let (s, _) = app
+        .put(
+            &format!("/api/media/{}/progress", ids[1]),
+            json!({"position_s": 100}),
+            &r,
+        )
+        .await;
+    assert!(s.is_success());
+    // Fichier disparu : un scan normal le garde (marqué disparu) en base.
+    fs::remove_file(media.join("Sintel (2010).mkv")).unwrap();
+
+    // Un dossier précis : refusé, le reset porte sur tout.
+    let (s, b) = app
+        .post(
+            "/api/sources/scan",
+            json!({"reset": true, "uris": [file_uri(&media)]}),
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+
+    let (s, b) = app
+        .post("/api/sources/scan", json!({"reset": true}), &r)
+        .await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{b}");
+    assert_eq!(b["scanning"].as_array().unwrap().len(), 1);
+    let scan = wait_scan(&app, &r).await;
+    assert_eq!(scan["added"], 1, "tout est rajouté depuis zéro : {scan}");
+    assert_eq!(scan["missing"], 0, "{scan}");
+
+    let (_, list) = app.get("/api/media?kind=movie", &r).await;
+    let titles: Vec<_> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Big Buck Bunny"]);
+    // Les anciennes lignes sont parties, la source reste.
+    for id in ids {
+        let (s, _) = app.get(&format!("/api/media/{id}"), &r).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+    let (_, cont) = app.get("/api/media/continue", &r).await;
+    assert!(!cont.to_string().contains("Sintel"), "{cont}");
+    let (_, srcs) = app.get("/api/sources", &r).await;
+    assert_eq!(srcs["sources"].as_array().unwrap().len(), 1);
+}

@@ -260,6 +260,30 @@ abstract class AppLocalizations {
   /// **'Bloque les +{rating} et plus'**
   String blocksRatingAndAbove(int rating);
 
+  /// No description provided for @continueWithoutPhone.
+  ///
+  /// In fr, this message translates to:
+  /// **'Continuer sans téléphone'**
+  String get continueWithoutPhone;
+
+  /// No description provided for @quitConfirm.
+  ///
+  /// In fr, this message translates to:
+  /// **'Quitter GloubiTV ?'**
+  String get quitConfirm;
+
+  /// No description provided for @totalDuration.
+  ///
+  /// In fr, this message translates to:
+  /// **'{duration} au total'**
+  String totalDuration(String duration);
+
+  /// No description provided for @quitApp.
+  ///
+  /// In fr, this message translates to:
+  /// **'Quitter'**
+  String get quitApp;
+
   /// No description provided for @pairingTitle.
   ///
   /// In fr, this message translates to:
@@ -620,6 +644,12 @@ abstract class AppLocalizations {
   /// **'Accueil'**
   String get navHome;
 
+  /// No description provided for @navContinue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Continuer'**
+  String get navContinue;
+
   /// No description provided for @navWatchlist.
   ///
   /// In fr, this message translates to:
@@ -691,6 +721,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Retirer'**
   String get removeSource;
+
+  /// No description provided for @rescanFromZero.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rescanner de zéro'**
+  String get rescanFromZero;
+
+  /// No description provided for @rescanFromZeroConfirm.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vider la médiathèque et tout rescanner ? Les médias sont retrouvés, mais la progression, les favoris, les playlists et la file d’attente sont effacés. Les fichiers et les dossiers ne sont pas touchés.'**
+  String get rescanFromZeroConfirm;
 
   /// No description provided for @scanAll.
   ///
@@ -962,6 +1004,12 @@ abstract class AppLocalizations {
   /// **'{age} ans max'**
   String ageMax(int age);
 
+  /// No description provided for @emptyContinue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien à continuer : les films et épisodes commencés s’affichent ici.'**
+  String get emptyContinue;
+
   /// No description provided for @emptyWatchlist.
   ///
   /// In fr, this message translates to:
@@ -1033,6 +1081,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Pause'**
   String get playerPause;
+
+  /// No description provided for @playerPrevious.
+  ///
+  /// In fr, this message translates to:
+  /// **'Précédent'**
+  String get playerPrevious;
+
+  /// No description provided for @playerNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Suivant'**
+  String get playerNext;
 
   /// No description provided for @playerRewind.
   ///
@@ -1226,6 +1286,12 @@ abstract class AppLocalizations {
   /// **'Ajouter à la file'**
   String get addToQueue;
 
+  /// No description provided for @playTitleNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire {title} ensuite'**
+  String playTitleNext(String title);
+
   /// No description provided for @addTitleToQueue.
   ///
   /// In fr, this message translates to:
@@ -1250,11 +1316,119 @@ abstract class AppLocalizations {
   /// **'Ajouté à la file.'**
   String get addedToQueue;
 
+  /// No description provided for @queueTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'File d\'attente'**
+  String get queueTitle;
+
+  /// No description provided for @queueEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'La file est vide.'**
+  String get queueEmpty;
+
+  /// No description provided for @queueClear.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout vider'**
+  String get queueClear;
+
+  /// No description provided for @queueCurrent.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours'**
+  String get queueCurrent;
+
+  /// No description provided for @queueHistory.
+  ///
+  /// In fr, this message translates to:
+  /// **'Historique'**
+  String get queueHistory;
+
+  /// No description provided for @queueUpNext.
+  ///
+  /// In fr, this message translates to:
+  /// **'À suivre'**
+  String get queueUpNext;
+
+  /// No description provided for @queuePlayInOrder.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire dans l\'ordre'**
+  String get queuePlayInOrder;
+
+  /// No description provided for @queueRemove.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer {title} de la file'**
+  String queueRemove(String title);
+
+  /// No description provided for @queueUpNextCount.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count} à suivre'**
+  String queueUpNextCount(int count);
+
+  /// No description provided for @queueHistoryCount.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count} dans l\'historique, au-dessus'**
+  String queueHistoryCount(int count);
+
   /// No description provided for @queueUpdateError.
   ///
   /// In fr, this message translates to:
   /// **'Impossible de modifier la file.'**
   String get queueUpdateError;
+
+  /// No description provided for @playChoiceTitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Des médias attendent dans la file'**
+  String get playChoiceTitle;
+
+  /// No description provided for @playChoiceWaiting.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 média ajouté à la file} other{{count} médias ajoutés à la file}}'**
+  String playChoiceWaiting(int count);
+
+  /// No description provided for @playChoiceNow.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lire maintenant'**
+  String get playChoiceNow;
+
+  /// No description provided for @playChoiceClears.
+  ///
+  /// In fr, this message translates to:
+  /// **'La file est vidée'**
+  String get playChoiceClears;
+
+  /// No description provided for @playChoiceAlbumClears.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lance l\'album, la file est vidée'**
+  String get playChoiceAlbumClears;
+
+  /// No description provided for @playChoiceCurrentAfter.
+  ///
+  /// In fr, this message translates to:
+  /// **'« {title} » passe juste après'**
+  String playChoiceCurrentAfter(String title);
+
+  /// No description provided for @playChoiceNextDetail.
+  ///
+  /// In fr, this message translates to:
+  /// **'Juste après le média en cours'**
+  String get playChoiceNextDetail;
+
+  /// No description provided for @playChoiceLastDetail.
+  ///
+  /// In fr, this message translates to:
+  /// **'À la fin de la file'**
+  String get playChoiceLastDetail;
 
   /// No description provided for @playStarted.
   ///

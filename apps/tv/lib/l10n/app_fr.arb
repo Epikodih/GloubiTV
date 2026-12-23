@@ -45,6 +45,11 @@
     "placeholders": { "rating": { "type": "int" } }
   },
 
+  "continueWithoutPhone": "Continuer sans téléphone",
+  "quitConfirm": "Quitter GloubiTV ?",
+  "totalDuration": "{duration} au total",
+  "@totalDuration": { "placeholders": { "duration": { "type": "String" } } },
+  "quitApp": "Quitter",
   "pairingTitle": "Connecter la télécommande",
   "pairingInstruction": "Scannez le QR code avec l’appareil photo du téléphone : la télécommande s’ouvre dans le navigateur. Ou saisissez le code dans l’application.",
   "newCode": "Nouveau code",
@@ -139,6 +144,7 @@
   "guestName": "Invité",
   "navSearch": "Rechercher",
   "navHome": "Accueil",
+  "navContinue": "Continuer",
   "navWatchlist": "À regarder",
   "navFavorites": "Favoris",
   "libraryNavigation": "Menu de la médiathèque",
@@ -151,6 +157,8 @@
   "browse": "Parcourir…",
   "addSource": "Ajouter",
   "removeSource": "Retirer",
+  "rescanFromZero": "Rescanner de zéro",
+  "rescanFromZeroConfirm": "Vider la médiathèque et tout rescanner ? Les médias sont retrouvés, mais la progression, les favoris, les playlists et la file d’attente sont effacés. Les fichiers et les dossiers ne sont pas touchés.",
   "scanAll": "Tout scanner",
   "scanAllStarted": "{count, plural, =0{Aucun dossier à scanner.} =1{Scan d’un dossier lancé.} other{Scan des {count} dossiers lancé.}}",
   "@scanAllStarted": {
@@ -235,6 +243,7 @@
   "@ageMax": {
     "placeholders": { "age": { "type": "int" } }
   },
+  "emptyContinue": "Rien à continuer : les films et épisodes commencés s’affichent ici.",
   "emptyWatchlist": "Ta liste « À regarder » est vide.",
   "emptyFavorites": "Aucun favori pour l’instant.",
   "emptyCategory": "Rien dans cette catégorie pour l’instant.",
@@ -250,6 +259,8 @@
   "unavailable": "indisponible",
   "playerPlay": "Lecture",
   "playerPause": "Pause",
+  "playerPrevious": "Précédent",
+  "playerNext": "Suivant",
   "playerRewind": "Reculer de 10 secondes",
   "playerForward": "Avancer de 30 secondes",
   "playerLoading": "Chargement…",
@@ -286,6 +297,10 @@
   "playShuffle": "Lecture aléatoire",
   "playNext": "Lire ensuite",
   "addToQueue": "Ajouter à la file",
+  "playTitleNext": "Lire {title} ensuite",
+  "@playTitleNext": {
+    "placeholders": { "title": { "type": "String" } }
+  },
   "addTitleToQueue": "Ajouter {title} à la file",
   "@addTitleToQueue": {
     "placeholders": { "title": { "type": "String" } }
@@ -296,7 +311,40 @@
   },
   "addedNext": "Sera lu juste après.",
   "addedToQueue": "Ajouté à la file.",
+  "queueTitle": "File d'attente",
+  "queueEmpty": "La file est vide.",
+  "queueClear": "Tout vider",
+  "queueCurrent": "En cours",
+  "queueHistory": "Historique",
+  "queueUpNext": "À suivre",
+  "queuePlayInOrder": "Lire dans l'ordre",
+  "queueRemove": "Retirer {title} de la file",
+  "@queueRemove": {
+    "placeholders": { "title": { "type": "String" } }
+  },
+  "queueUpNextCount": "{count} à suivre",
+  "@queueUpNextCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "queueHistoryCount": "{count} dans l'historique, au-dessus",
+  "@queueHistoryCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "queueUpdateError": "Impossible de modifier la file.",
+  "playChoiceTitle": "Des médias attendent dans la file",
+  "playChoiceWaiting": "{count, plural, =1{1 média ajouté à la file} other{{count} médias ajoutés à la file}}",
+  "@playChoiceWaiting": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "playChoiceNow": "Lire maintenant",
+  "playChoiceClears": "La file est vidée",
+  "playChoiceAlbumClears": "Lance l'album, la file est vidée",
+  "playChoiceCurrentAfter": "« {title} » passe juste après",
+  "@playChoiceCurrentAfter": {
+    "placeholders": { "title": { "type": "String" } }
+  },
+  "playChoiceNextDetail": "Juste après le média en cours",
+  "playChoiceLastDetail": "À la fin de la file",
   "playStarted": "Lecture lancée.",
   "nothingToPlay": "Rien à lire ici.",
   "emptyContainer": "Rien ici pour le moment.",

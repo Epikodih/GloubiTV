@@ -45,11 +45,14 @@ Future<void> runPlayAction(
 /// Réponse à « des éléments attendent dans la file ».
 enum _PlayChoice { now, next, last }
 
-/// « Lire » [id] : si des éléments attendent dans la file après le
-/// morceau en cours, on demande d'abord : lire maintenant en vidant la
-/// file, lire ensuite, ajouter à la fin, ou annuler. File vide : on lit.
+/// « Lire » [id] : si des éléments ajoutés exprès (« Lire ensuite »,
+/// « Ajouter à la file ») attendent, on demande d'abord : lire maintenant en
+/// vidant la file, lire ensuite, ajouter à la fin, ou annuler. Sinon on lit.
+/// [keepShuffle] : garde le mode aléatoire en cours (morceaux).
 Future<void> playOrAsk(BuildContext context, Object id,
-    {bool resume = true, bool shuffle = false}) async {
+    {bool resume = true,
+    bool shuffle = false,
+    bool keepShuffle = false}) async {
   final l10n = AppLocalizations.of(context)!;
   final api = PlaybackScope.apiOf(context);
   var waiting = 0;
@@ -58,14 +61,19 @@ Future<void> playOrAsk(BuildContext context, Object id,
     final items = q['items'] as List? ?? const [];
     final at =
         items.indexWhere((i) => i is Map && i['id'] == q['current_item_id']);
-    waiting = items.length - (at + 1);
+    // La suite d'un album ou d'une saison, entrée toute seule, ne compte
+    // pas : le cœur la remplace.
+    waiting =
+        items.skip(at + 1).where((i) => i is Map && i['manual'] == true).length;
   } on ApiException {
     waiting = 0; // file illisible : on lit comme avant
   }
   if (!context.mounted) return;
   if (waiting <= 0) {
     return runPlayAction(
-        context, () => api.play(id, resume: resume, shuffle: shuffle),
+        context,
+        () =>
+            api.play(id, resume: resume, shuffle: keepShuffle ? null : shuffle),
         done: l10n.playingOnTv);
   }
   final choice = await showModalBottomSheet<_PlayChoice>(
@@ -130,8 +138,10 @@ Future<void> playOrAsk(BuildContext context, Object id,
   return switch (choice) {
     _PlayChoice.now => runPlayAction(
         context,
-        () =>
-            api.play(id, resume: resume, shuffle: shuffle, replaceQueue: true),
+        () => api.play(id,
+            resume: resume,
+            shuffle: keepShuffle ? null : shuffle,
+            replaceQueue: true),
         done: l10n.playingOnTv),
     _PlayChoice.next => runPlayAction(
         context, () => api.enqueue(id, QueueWhere.next),
@@ -431,7 +441,8 @@ class _MediaPageState extends State<MediaPage> {
               item: c,
               onPlay: isContainer(k)
                   ? null
-                  : () => playOrAsk(context, c['id'] as Object),
+                  : () => playOrAsk(context, c['id'] as Object,
+                      keepShuffle: k == 'track'),
             ),
         ],
     ];
@@ -469,7 +480,7 @@ class _PlayActions extends StatelessWidget {
     final resume = container || missing ? null : resumeAt;
 
     Future<void> play({bool resume = true}) =>
-        playOrAsk(context, id, resume: resume);
+        playOrAsk(context, id, resume: resume, keepShuffle: kind == 'track');
 
     final buttons = <Widget>[
       BrandButton(

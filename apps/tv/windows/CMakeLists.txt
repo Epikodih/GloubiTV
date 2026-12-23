@@ -87,6 +87,51 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# Lecteur vidéo complet. media_kit embarque une libmpv allégée, sans
+# décodeur TrueHD ni DTS (pistes principales des Blu-ray) : on la remplace
+# par la build complète de mpv (shinchiro/mpv-winbuild-cmake, celle que
+# propose mpv.io). Téléchargée une fois au premier build, vérifiée (SHA-256),
+# puis gardée dans le dossier de build. Hors ligne : on garde celle de
+# media_kit (avertissement). Désactivable : -DGLOUBI_FULL_LIBMPV=OFF.
+option(GLOUBI_FULL_LIBMPV "Remplacer la libmpv de media_kit par une build complète" ON)
+if(GLOUBI_FULL_LIBMPV)
+  set(GLOUBI_LIBMPV "mpv-dev-x86_64-20261210-git-afd386480c.7z")
+  set(GLOUBI_LIBMPV_URL
+    "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/${GLOUBI_LIBMPV}")
+  set(GLOUBI_LIBMPV_SHA256
+    "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5")
+  set(GLOUBI_LIBMPV_ARCHIVE "${CMAKE_BINARY_DIR}/${GLOUBI_LIBMPV}")
+  set(GLOUBI_LIBMPV_DIR "${CMAKE_BINARY_DIR}/libmpv-full")
+  set(GLOUBI_LIBMPV_DLL "${GLOUBI_LIBMPV_DIR}/libmpv-2.dll")
+  if(NOT EXISTS "${GLOUBI_LIBMPV_DLL}")
+    if(NOT EXISTS "${GLOUBI_LIBMPV_ARCHIVE}")
+      message(STATUS "Téléchargement de la libmpv complète (${GLOUBI_LIBMPV})...")
+      file(DOWNLOAD "${GLOUBI_LIBMPV_URL}" "${GLOUBI_LIBMPV_ARCHIVE}.part"
+        EXPECTED_HASH SHA256=${GLOUBI_LIBMPV_SHA256}
+        STATUS GLOUBI_LIBMPV_STATUS)
+      list(GET GLOUBI_LIBMPV_STATUS 0 GLOUBI_LIBMPV_CODE)
+      if(GLOUBI_LIBMPV_CODE EQUAL 0)
+        file(RENAME "${GLOUBI_LIBMPV_ARCHIVE}.part" "${GLOUBI_LIBMPV_ARCHIVE}")
+      else()
+        file(REMOVE "${GLOUBI_LIBMPV_ARCHIVE}.part")
+        message(WARNING "libmpv complète non téléchargée (${GLOUBI_LIBMPV_STATUS}) : "
+          "la libmpv allégée de media_kit est gardée (pas de TrueHD ni de DTS).")
+      endif()
+    endif()
+    if(EXISTS "${GLOUBI_LIBMPV_ARCHIVE}")
+      file(MAKE_DIRECTORY "${GLOUBI_LIBMPV_DIR}")
+      file(ARCHIVE_EXTRACT INPUT "${GLOUBI_LIBMPV_ARCHIVE}"
+        DESTINATION "${GLOUBI_LIBMPV_DIR}" PATTERNS "libmpv-2.dll")
+    endif()
+  endif()
+  if(EXISTS "${GLOUBI_LIBMPV_DLL}")
+    # Après les bibliothèques des plugins : écrase celle de media_kit.
+    install(FILES "${GLOUBI_LIBMPV_DLL}"
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      COMPONENT Runtime)
+  endif()
+endif()
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

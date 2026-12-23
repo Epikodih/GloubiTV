@@ -604,7 +604,7 @@ async fn episode_choisi_seul_toute_la_saison_dans_la_file() {
         .await;
     assert_eq!(st["now_playing"]["media"]["id"], t2);
     let (_, q) = app.get("/api/queue", &r).await;
-    assert_eq!(queue_ids(&q), vec![e1, e2, t2, e3]);
+    assert_eq!(queue_ids(&q), vec![e1, e2, t1, t2]);
 
     // L'album lancé : tous ses morceaux, sans doublon de t2.
     let (_, st) = app
@@ -612,11 +612,11 @@ async fn episode_choisi_seul_toute_la_saison_dans_la_file() {
         .await;
     assert_eq!(st["now_playing"]["media"]["id"], t1);
     let (_, q) = app.get("/api/queue", &r).await;
-    assert_eq!(queue_ids(&q), vec![e1, e2, t1, t2, e3]);
+    assert_eq!(queue_ids(&q), vec![e1, e2, t1, t2]);
 
     // Morceau seul (sans album) : lu seul, juste après le morceau en
-    // cours (t1, après Précédent). « Lire » ne vide pas la file : ce qui attendait reste
-    // (l'album est passé devant l'épisode 3, qui attend toujours).
+    // cours (t1, après Précédent). La suite de l'album, entrée toute
+    // seule, est partie (comme l'épisode 3 avant elle).
     let (_, st) = app
         .post("/api/player/play", json!({"media_id": single}), &r)
         .await;
@@ -628,7 +628,7 @@ async fn episode_choisi_seul_toute_la_saison_dans_la_file() {
         .iter()
         .map(|i| i["media"]["id"].as_i64().unwrap())
         .collect();
-    assert_eq!(ids, vec![e1, e2, t1, single, t2, e3]);
+    assert_eq!(ids, vec![e1, e2, t1, single]);
 
     // Relancer l'album : pas de doublon, il repasse devant.
     app.post("/api/player/play", json!({"media_id": t1}), &r)
@@ -640,7 +640,7 @@ async fn episode_choisi_seul_toute_la_saison_dans_la_file() {
         .iter()
         .map(|i| i["media"]["id"].as_i64().unwrap())
         .collect();
-    assert_eq!(ids, vec![e1, e2, single, t1, t2, e3]);
+    assert_eq!(ids, vec![e1, e2, single, t1, t2]);
 }
 
 #[tokio::test]
@@ -841,4 +841,262 @@ async fn lire_maintenant_en_vidant_la_suite_garde_l_historique() {
         .await;
     let (_, q) = app.get("/api/queue", &r).await;
     assert_eq!(queue_ids(&q), vec![a, c, b]);
+}
+
+#[tokio::test]
+async fn lire_maintenant_le_media_en_cours_revient_juste_apres() {
+    let (app, r, ids) = setup().await;
+    let (a, b, c) = (ids[0], ids[1], ids[2]);
+    let queue_ids = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    let d = app.media(None, Movie, "D", Some(0)).await;
+    // Rien en lecture : l'option est sans effet.
+    let (s, _) = app
+        .post(
+            "/api/player/play",
+            json!({"media_id": a, "current_next": true}),
+            &r,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    app.post(
+        "/api/queue",
+        json!({"media_ids": [b, c], "mode": "append"}),
+        &r,
+    )
+    .await;
+
+    // D passe devant, A (interrompu) juste après, puis la suite.
+    let (_, st) = app
+        .post(
+            "/api/player/play",
+            json!({"media_id": d, "current_next": true}),
+            &r,
+        )
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], d);
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![d, a, b, c]);
+    assert_eq!(q["current_item_id"], q["items"][0]["id"]);
+    let (_, st) = app
+        .post("/api/player/command", json!({"action": "next"}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], a);
+
+    // Le média en cours relancé : ni doublon, ni déplacement.
+    app.post(
+        "/api/player/play",
+        json!({"media_id": a, "current_next": true}),
+        &r,
+    )
+    .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![d, a, b, c]);
+
+    // Un album : le média interrompu revient après tous ses morceaux.
+    let album = app.media(None, Album, "Album", Some(0)).await;
+    let t1 = app.media(Some(album), Track, "T1", Some(0)).await;
+    let t2 = app.media(Some(album), Track, "T2", Some(0)).await;
+    app.post(
+        "/api/player/play",
+        json!({"media_id": album, "current_next": true}),
+        &r,
+    )
+    .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![d, t1, t2, a, b, c]);
+}
+
+#[tokio::test]
+async fn morceau_choisi_seul_lance_son_album_a_partir_de_lui() {
+    let (app, r, ids) = setup().await;
+    let artist = app.media(None, Artist, "Artiste", Some(0)).await;
+    let album = app.media(Some(artist), Album, "Album", Some(0)).await;
+    let mut t = Vec::new();
+    for i in 1..=3 {
+        t.push(
+            app.media(Some(album), Track, &format!("T{i}"), Some(0))
+                .await,
+        );
+    }
+    let alone = app.media(Some(artist), Track, "Sans album", Some(0)).await;
+    let queue_ids = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    // A en cours, B et C attendent.
+    app.post("/api/player/play", json!({"media_id": ids[0]}), &r)
+        .await;
+    app.post(
+        "/api/queue",
+        json!({"media_ids": [ids[1], ids[2]], "mode": "append"}),
+        &r,
+    )
+    .await;
+
+    // T2 en vidant la file : tout l'album, lu à partir de T2.
+    let (_, st) = app
+        .post(
+            "/api/player/play",
+            json!({"media_id": t[1], "replace_queue": true, "shuffle": false}),
+            &r,
+        )
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], t[1]);
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![ids[0], t[0], t[1], t[2]]);
+    let (_, st) = app
+        .post("/api/player/command", json!({"action": "next"}), &r)
+        .await;
+    assert_eq!(st["now_playing"]["media"]["id"], t[2]);
+
+    // Un autre morceau du même album : pas de doublon.
+    app.post("/api/player/play", json!({"media_id": t[0]}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![ids[0], t[0], t[1], t[2]]);
+    assert_eq!(q["current_item_id"], q["items"][1]["id"]);
+
+    // Morceau rangé sous l'artiste, sans album : lui seul.
+    app.post(
+        "/api/player/play",
+        json!({"media_id": alone, "replace_queue": true}),
+        &r,
+    )
+    .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![ids[0], t[0], alone]);
+}
+
+#[tokio::test]
+async fn seuls_les_ajouts_expres_survivent_au_lancement_d_autre_chose() {
+    let (app, r, ids) = setup().await;
+    let (film, wanted) = (ids[0], ids[1]);
+    let mut albums = Vec::new();
+    for a in 0..2 {
+        let album = app.media(None, Album, &format!("Album {a}"), Some(0)).await;
+        let mut t = Vec::new();
+        for i in 1..=5 {
+            t.push(
+                app.media(Some(album), Track, &format!("A{a}T{i}"), Some(0))
+                    .await,
+            );
+        }
+        albums.push(t);
+    }
+    let (x, y) = (&albums[0], &albums[1]);
+    let queue_ids = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    let manual = |q: &serde_json::Value| -> Vec<i64> {
+        q["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["manual"] == true)
+            .map(|i| i["media"]["id"].as_i64().unwrap())
+            .collect()
+    };
+
+    // L'album X, puis Y : la suite de X, entrée toute seule, part.
+    app.post("/api/player/play", json!({"media_id": x[1]}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert!(manual(&q).is_empty(), "{q}");
+    app.post("/api/player/play", json!({"media_id": y[0]}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let mut want = vec![x[0], x[1]];
+    want.extend(y);
+    assert_eq!(queue_ids(&q), want);
+
+    // Ajouté exprès : il reste derrière, jusqu'à ce qu'il soit lu.
+    app.post(
+        "/api/queue",
+        json!({"media_ids": [wanted], "mode": "next"}),
+        &r,
+    )
+    .await;
+    app.post("/api/player/play", json!({"media_id": film}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert_eq!(queue_ids(&q), vec![x[0], x[1], y[0], film, wanted]);
+    assert_eq!(manual(&q), vec![wanted]);
+    app.post("/api/player/command", json!({"action": "next"}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    assert!(manual(&q).is_empty(), "lu : plus rien à protéger");
+
+    // Lecture arrêtée : l'historique ne revient pas dans la suite.
+    app.post("/api/player/command", json!({"action": "stop"}), &r)
+        .await;
+    app.post("/api/player/play", json!({"media_id": x[4]}), &r)
+        .await;
+    let (_, q) = app.get("/api/queue", &r).await;
+    let mut want = vec![y[0], film, wanted];
+    want.extend(x);
+    assert_eq!(queue_ids(&q), want);
+}
+
+#[tokio::test]
+async fn album_lance_en_aleatoire_garde_le_mode_et_l_historique() {
+    let (app, r, ids) = setup().await;
+    let album = app.media(None, Album, "Album", Some(0)).await;
+    let mut t = Vec::new();
+    for i in 1..=8 {
+        t.push(
+            app.media(Some(album), Track, &format!("T{i}"), Some(0))
+                .await,
+        );
+    }
+    app.post("/api/player/play", json!({"media_id": ids[0]}), &r)
+        .await;
+    app.post(
+        "/api/player/command",
+        json!({"action": "shuffle", "enabled": true}),
+        &r,
+    )
+    .await;
+    app.post(
+        "/api/queue",
+        json!({"media_ids": [ids[1]], "mode": "append"}),
+        &r,
+    )
+    .await;
+
+    // Sans `shuffle` : le mode en cours est gardé.
+    let (_, st) = app
+        .post("/api/player/play", json!({"media_id": t[3]}), &r)
+        .await;
+    assert_eq!(st["shuffle"], true);
+    assert_eq!(st["now_playing"]["media"]["id"], t[3]);
+    let (_, q) = app.get("/api/queue", &r).await;
+    let shown: Vec<i64> = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["media"]["id"].as_i64().unwrap())
+        .collect();
+    // Historique, morceau choisi, le reste de l'album mélangé, puis l'ajout.
+    assert_eq!(shown[0], ids[0]);
+    assert_eq!(shown[1], t[3]);
+    assert_eq!(*shown.last().unwrap(), ids[1]);
+    let mut rest = shown[1..9].to_vec();
+    rest.sort();
+    assert_eq!(rest, t);
 }

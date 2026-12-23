@@ -8,7 +8,12 @@ import 'package:epikodi_tv/library/library_sidebar.dart';
 import 'package:epikodi_tv/library/media_card.dart';
 import 'package:epikodi_tv/library/search_view.dart';
 import 'package:epikodi_tv/remote/remote_keys.dart';
+import 'package:epikodi_tv/widgets/back_navigation.dart';
+import 'package:epikodi_tv/widgets/profile_menu.dart';
+import 'package:epikodi_tv/widgets/quit_corner_button.dart';
+import 'package:epikodi_tv/window.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/harness.dart';
@@ -58,6 +63,113 @@ void main() {
       ?.findAncestorWidgetOfExactType<FocusableCard>()
       ?.semanticLabel;
 
+  testWidgets('↓ tout en bas du menu de gauche : « Quitter »', (tester) async {
+    var quit = 0;
+    final previous = quitApp;
+    quitApp = () async => quit++;
+    addTearDown(() => quitApp = previous);
+    await pumpTv(
+      tester,
+      LibraryScreen(
+        api: Api(fixtureClient(backend).http),
+        profile: marc,
+        onChangeProfile: () {},
+        onBackToPairing: () {},
+      ),
+      wrap: (child) => QuitCornerOverlay(child: child),
+    );
+    await settle(tester);
+    String? node() => FocusManager.instance.primaryFocus?.debugLabel;
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await press(LogicalKeyboardKey.arrowLeft);
+    expect(node(), 'nav-home');
+    // Une entrée à la fois, jusqu'à la dernière affichée.
+    final last = tester
+        .widgetList<FocusableCard>(find.descendant(
+            of: find.byType(LibrarySidebar),
+            matching: find.byType(FocusableCard)))
+        .last
+        .focusNode!
+        .debugLabel;
+    for (var i = 0; i < 20 && node() != last; i++) {
+      await press(LogicalKeyboardKey.arrowDown);
+    }
+    expect(node(), last);
+    for (final back in [
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.escape,
+    ]) {
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(node(), 'quit-corner');
+      expect(find.text(fr.quitApp), findsOneWidget);
+      await press(back);
+      expect(node(), last);
+    }
+    expect(quit, 0);
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.enter);
+    expect(quit, 1);
+    await unmount(tester);
+  });
+
+  testWidgets('Échap : revient à l\'accueil, jamais à « Qui regarde ? »',
+      (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await pumpTv(tester, const Scaffold(body: Text('Qui regarde')),
+        navigatorKey: navigator,
+        wrap: (child) => BackNavigation(navigator: navigator, child: child));
+    navigator.currentState!.push(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: LibraryScreen.routeName),
+      builder: (ctx) => LibraryScreen(
+        api: Api(fixtureClient(backend).http),
+        profile: marc,
+        onChangeProfile: () => Navigator.of(ctx).pop(),
+        onBackToPairing: () {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    LibrarySection section() =>
+        tester.widget<LibrarySidebar>(find.byType(LibrarySidebar)).selected;
+
+    // Depuis une affiche d'une autre rubrique.
+    await open(tester, LibrarySection.movies);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(section(), LibrarySection.movies);
+    // Échap : l'accueil. Encore : propose de quitter, puis ferme la
+    // fenêtre. Pareil avec Retour arrière et Retour du téléphone.
+    var asked = false;
+    for (final back in [
+      () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+      () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+      () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+      () => tester.sendKeyEvent(LogicalKeyboardKey.backspace),
+      () async => RemoteKeyHandler(navigator).press('back'),
+      () async => RemoteKeyHandler(navigator).press('back'),
+      () async => RemoteKeyHandler(navigator).press('back'),
+    ]) {
+      await back();
+      await tester.pumpAndSettle();
+      expect(section(), LibrarySection.home);
+      expect(focusedLabel(), isNotNull, reason: 'le focus reste visible');
+      expect(find.text(fr.quitConfirm), asked ? findsOneWidget : findsNothing);
+      asked = !asked;
+    }
+
+    // « Changer de profil » marche toujours.
+    await tester.tap(find.byType(ProfileMenuButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(fr.switchProfile));
+    await tester.pumpAndSettle();
+    expect(find.text('Qui regarde'), findsOneWidget);
+    await unmount(tester);
+  });
+
   group('Api.fetchMedia', () {
     late Api api;
     setUp(() => api = Api(fixtureClient(backend).http));
@@ -99,6 +211,90 @@ void main() {
     });
   });
 
+  group('continuer', () {
+    Map<String, dynamic> started(Map<String, dynamic> media, int at) => {
+          'media': media,
+          'progress': {
+            'position_s': at,
+            'is_watched': false,
+            'last_played_at': null,
+            'resume_at_s': at < 30 ? 0 : at,
+          },
+        };
+    final movie = {...fixtureItems.first, 'id': 901, 'duration_s': 1000};
+    final episode = {
+      ...movie,
+      'id': 902,
+      'parent_id': 911,
+      'kind': 'episode',
+      'title': 'Le début',
+      'sort_number': 2,
+      'poster_url': null,
+    };
+
+    void serve(List<Map<String, dynamic>> items) {
+      backend.on('GET', '/api/media/continue', (_) => (200, {'items': items}));
+      backend.on(
+          'GET',
+          '/api/media/902',
+          (_) => (
+                200,
+                {
+                  ...episode,
+                  'ancestors': [
+                    {'id': 910, 'kind': 'series', 'title': 'Ma série'},
+                    {
+                      'id': 911,
+                      'kind': 'season',
+                      'title': 'Saison 1',
+                      'sort_number': 1
+                    },
+                  ],
+                }
+              ));
+    }
+
+    testWidgets('accueil : première rangée, avec la progression',
+        (tester) async {
+      serve([
+        started(episode, 250),
+        started(movie, 500),
+        started({...movie, 'id': 903, 'title': 'À peine lancé'}, 5),
+      ]);
+      await pumpLibrary(tester);
+      final row = find.byKey(ValueKey('row-${fr.navContinue}'));
+      expect(row, findsOneWidget);
+      expect(tester.getTopLeft(row).dy,
+          lessThan(tester.getTopLeft(find.text(fr.sectionMovies).last).dy));
+      expect(focusedLabel(),
+          allOf(contains('S1 E2 · Ma série'), contains(fr.resumeAt('4:10'))));
+      expect(find.text('À peine lancé'), findsNothing);
+      final bars = tester.widgetList<LinearProgressIndicator>(
+          find.byKey(const ValueKey('card-progress')));
+      expect(bars.map((b) => b.value), [0.25, 0.5]);
+    });
+
+    testWidgets('menu « Continuer » : la liste, ou un message', (tester) async {
+      serve([started(movie, 500)]);
+      await pumpLibrary(tester);
+      await open(tester, LibrarySection.continueWatching);
+      expect(find.byKey(const ValueKey('media-901')), findsOneWidget);
+      expect(find.byKey(const ValueKey('media-1')), findsNothing);
+      await open(tester, LibrarySection.favorites);
+      serve([]);
+      await open(tester, LibrarySection.continueWatching);
+      expect(find.text(fr.emptyContinue), findsOneWidget);
+    });
+
+    testWidgets('rien de commencé, ou cœur en erreur : accueil normal',
+        (tester) async {
+      backend.fail('GET', '/api/media/continue', status: 500, code: 'internal');
+      await pumpLibrary(tester);
+      expect(find.byKey(ValueKey('row-${fr.navContinue}')), findsNothing);
+      expect(focusedLabel(), 'Big Buck Bunny');
+    });
+  });
+
   group('menu de gauche', () {
     /// Libellé d'une entrée visible (menu déplié) ou caché (opacité 0).
     double labelOpacity(WidgetTester tester, LibrarySection s) => tester
@@ -123,8 +319,8 @@ void main() {
       final sections = LibrarySidebar.sections;
       expect(sections.take(3), [
         LibrarySection.home,
+        LibrarySection.continueWatching,
         LibrarySection.watchlist,
-        LibrarySection.favorites,
       ]);
       expect(nav(LibrarySection.search), findsNothing,
           reason: 'la recherche est dans l\'en-tête');
@@ -150,7 +346,7 @@ void main() {
       // Les paramètres sont dans le menu du profil, pas dans celui-ci.
       expect(find.byKey(const ValueKey('nav-settings')), findsNothing);
       expect(menu.bottom - last.bottom, lessThan(40));
-      expect(menu.bottom, lessThan(900), reason: 'ne va pas jusqu\'en bas');
+      expect(menu.bottom, lessThan(960), reason: 'ne va pas jusqu\'en bas');
     });
 
     testWidgets('entrer dans le menu : il se déplie sur l\'entrée affichée',
@@ -183,6 +379,8 @@ void main() {
       await pumpLibrary(tester);
       final r = remoteFor();
       await press(tester, r, 'left'); // Accueil
+      await press(tester, r, 'down');
+      expect(focusedLabel(), fr.navContinue);
       await press(tester, r, 'down');
       expect(focusedLabel(), fr.navWatchlist);
       expect(lastQuery(), {'list': 'watchlist'});
@@ -343,6 +541,38 @@ void main() {
       expect(find.widgetWithText(TextField, 'sin'), findsNothing);
     });
 
+    testWidgets('Échap dans la barre : en sort, sans quitter la page',
+        (tester) async {
+      await openSearch(tester);
+      await tester.enterText(field(), 'sin');
+      await waitSearch(tester);
+      await tester.tap(field());
+      await settle(tester);
+      expect(focusedEditable(), isNotNull);
+      final popped = <bool>[];
+      final page = tester.element(find.byType(SearchView));
+      final entry = ModalRoute.of(page)!;
+
+      // Même écoute que l'app : ce qu'Échap ferait hors du champ.
+      final outer = FocusManager.instance.rootScope;
+      final previous = outer.onKeyEvent;
+      outer.onKeyEvent = (_, e) {
+        if (e is KeyDownEvent) popped.add(true);
+        return KeyEventResult.ignored;
+      };
+      addTearDown(() => outer.onKeyEvent = previous);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+
+      expect(focusedEditable(), isNull, reason: 'sorti de la barre');
+      expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()),
+          reason: 'les flèches marchent tout de suite');
+      expect(popped, isEmpty, reason: 'Échap ne remonte pas à la page');
+      expect(entry.isCurrent, isTrue);
+      expect(find.byType(SearchView), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'sin'), findsOneWidget);
+    });
+
     testWidgets('texte tapé : recherche après une courte pause',
         (tester) async {
       await openSearch(tester);
@@ -353,6 +583,60 @@ void main() {
           reason: 'pas encore');
       await waitSearch(tester);
       expect(lastQuery(), {'q': 'sin'});
+    });
+
+    testWidgets('Entrée dans la barre : focus sur le premier résultat',
+        (tester) async {
+      backend.on('GET', '/api/media', (r) {
+        final q = r.query['q'];
+        return page([
+          for (final m in fixtureItems)
+            if (q == null ||
+                '${m['title']}'.toLowerCase().contains(q.toLowerCase()))
+              m
+        ]);
+      });
+      await openSearch(tester);
+      Future<void> submit(String text) async {
+        await tester.tap(field());
+        await tester.enterText(field(), text);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pump();
+        await settle(tester);
+        await settle(tester);
+      }
+
+      String? focused() {
+        final card = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<MediaCard>();
+        return card == null ? null : '${card.item['id']}';
+      }
+
+      // Avant la fin de la courte pause : la recherche part tout de suite.
+      await submit('démo');
+      expect(lastQuery(), {'q': 'démo'});
+      final first = fixtureItems
+          .firstWhere((m) => '${m['title']}'.toLowerCase().contains('démo'));
+      expect(focused(), '${first['id']}');
+
+      // Autre texte, même premier rang : toujours le premier affiché.
+      await submit('');
+      expect(focused(), '${fixtureItems.first['id']}');
+
+      // Aucun résultat : le focus sort de la barre, sans se perdre.
+      await submit('zzz');
+      expect(find.text(fr.noResults), findsOneWidget);
+      expect(focused(), isNull);
+      expect(focusedEditable(), isNull);
+      expect(focusedLabel(), isNotNull);
+
+      // De la recherche au menu de gauche, qui n'a pas d'entrée pour elle.
+      await submit('démo');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(
+          FocusManager.instance.primaryFocus?.debugLabel, startsWith('nav-'));
+      expect(find.byType(SearchView), findsOneWidget);
     });
 
     testWidgets('résultats : icône du type, sinon « Aucun résultat »',

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'extra_test.dart' show serveMovie;
-import 'library_playback_test.dart' show openLibrary, openTab, tapMedia;
+import 'library_playback_test.dart'
+    show openLibrary, openTab, serveLibrary, tapMedia;
 import 'support/harness.dart';
 
 Map<String, dynamic> item(int id, String title) => {
       'id': id,
       'position': id,
+      'manual': id > 4,
       'media': {'id': 100 + id, 'kind': 'track', 'title': title},
     };
 
@@ -114,6 +116,41 @@ void main() {
       expect(find.byKey(const ValueKey('play-choice')), findsNothing);
       expect(world.backend.calls('POST', '/api/player/play'), isEmpty);
       expect(world.backend.calls('POST', '/api/queue'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('suite d\'album entrée toute seule : lu sans demander',
+        (tester) async {
+      final world = TestWorld(saved: savedPairing());
+      serveLibrary(world.backend);
+      var manual = true;
+      world.backend.on('GET', '/api/queue', (_) {
+        final q = queue();
+        for (final i in q['items'] as List) {
+          (i as Map)['manual'] = manual;
+        }
+        return (200, q);
+      });
+      await pumpRemote(tester, world);
+      await openLibrary(tester);
+      await openTab(tester, 'series');
+      await tapMedia(tester, 10);
+      await tapMedia(tester, 11);
+      Future<void> play() async {
+        await tester.tap(find.byKey(const ValueKey('action-play')).last);
+        await tester.pumpAndSettle(const Duration(milliseconds: 50));
+      }
+
+      await play();
+      expect(find.byKey(const ValueKey('play-choice')), findsOneWidget,
+          reason: 'ajoutés exprès');
+      await tester.tap(find.byKey(const ValueKey('play-choice-cancel')));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+      manual = false;
+      await play();
+      expect(find.byKey(const ValueKey('play-choice')), findsNothing);
+      expect(world.backend.last('POST', '/api/player/play')!.json,
+          containsPair('media_id', 11));
       await unmount(tester);
     });
 

@@ -11,6 +11,10 @@ pub struct QueueItem {
     pub id: Id,
     pub media_id: Id,
     pub position: i64,
+    /// Ajouté exprès (« Lire ensuite », « Ajouter à la file »), pas entré
+    /// tout seul avec son album ou sa saison.
+    #[serde(default)]
+    pub manual: bool,
 }
 
 /// Où insérer des médias dans la file.

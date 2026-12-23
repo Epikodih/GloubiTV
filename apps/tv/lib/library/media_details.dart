@@ -9,6 +9,8 @@ import '../api/api.dart';
 import '../l10n/app_localizations.dart';
 import '../player/server_player.dart';
 import '../player/time_format.dart';
+import 'play_choice.dart';
+import '../widgets/done_flash.dart';
 import '../widgets/focus_hint.dart';
 import 'extra_format.dart';
 import 'library_section.dart';
@@ -64,8 +66,8 @@ Future<bool> showMediaDetails(
 /// Demande la lecture de [media] au cœur, qui ouvre ensuite le lecteur.
 /// [resume] : reprendre où on s'était arrêté (sinon depuis le début).
 /// Lève [ApiException] si le cœur refuse (rien à lire, média masqué…).
-typedef MediaPlayCallback = Future<void> Function(Map<String, dynamic> media,
-    {required bool resume});
+typedef MediaPlayCallback = Future<PlayChoice?>
+    Function(Map<String, dynamic> media, {required bool resume});
 
 /// Contenu de la fiche : affiche, titre, infos (année, type, durée,
 /// classification, genres), résumé, puis les actions : Lecture, Favoris,
@@ -93,7 +95,8 @@ class MediaDetailsDialog extends StatefulWidget {
   State<MediaDetailsDialog> createState() => _MediaDetailsDialogState();
 }
 
-class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
+class _MediaDetailsDialogState extends State<MediaDetailsDialog>
+    with DoneFlash {
   late Map<String, dynamic> _media = {
     ...widget.item,
     if (widget.guestLists case final g?) ...{
@@ -253,7 +256,12 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       _message = null;
     });
     try {
-      await onPlay(_media, resume: resume);
+      final done = await onPlay(_media, resume: resume);
+      // Mis dans la file plutôt que lu : le dire (la lecture, elle, se voit).
+      if (mounted && done != null && done != PlayChoice.now) {
+        setState(() => _message = done.message(AppLocalizations.of(context)!));
+        flashDone(done == PlayChoice.next ? 'next' : 'queue');
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _message = e is ApiException
@@ -277,6 +285,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       await widget.api.enqueue(widget.item['id'], next: next);
       if (mounted) {
         setState(() => _message = next ? l10n.addedNext : l10n.addedToQueue);
+        flashDone(next ? 'next' : 'queue');
       }
     } catch (e) {
       if (!mounted) return;
@@ -402,7 +411,8 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
       if (m['duration_s'] is int)
         _Fact(
             icon: Icons.schedule_rounded,
-            text: formatDuration(l10n, m['duration_s'] as int)),
+            text:
+                formatDuration(l10n, m['duration_s'] as int, kind: m['kind'])),
       _AgeBadge(rating: m['age_rating'] as int?),
     ];
 
@@ -507,7 +517,8 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           // Lu « Reprendre à 5 min » plutôt que « 5 deux-points 12 ».
           semanticLabel: resumeAt == null
               ? null
-              : l10n.resumeAt(formatDuration(l10n, resumeAt.inSeconds)),
+              : l10n.resumeAt(
+                  formatDuration(l10n, resumeAt.inSeconds, kind: m['kind'])),
           primary: true,
           autofocus: true,
           enabled: !missing,
@@ -528,6 +539,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           label: l10n.playNext,
           selected: false,
           enabled: !_busy && !missing,
+          doneLabel: doneAction == 'next' ? l10n.addedNext : null,
           onTap: () => _enqueue(next: true),
         ),
         DetailsIconButton(
@@ -536,6 +548,7 @@ class _MediaDetailsDialogState extends State<MediaDetailsDialog> {
           label: l10n.addToQueue,
           selected: false,
           enabled: !_busy && !missing,
+          doneLabel: doneAction == 'queue' ? l10n.addedToQueue : null,
           onTap: () => _enqueue(next: false),
         ),
         DetailsIconButton(
@@ -676,8 +689,16 @@ const _extraPad = AppSpacing.sm;
 double actionHeight(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(64);
 
-/// « 1 h 40 min », « 14 min ».
-String formatDuration(AppLocalizations l10n, int seconds) {
+/// « 1 h 40 min », « 14 min ». À la seconde (« 3:35 », « 1:02:15 ») pour le
+/// son ([kind] : morceau, album, podcast) et pour moins d'une minute.
+String formatDuration(AppLocalizations l10n, int seconds, {Object? kind}) {
+  final audio = switch (kind) {
+    'track' || 'album' || 'podcast' || 'podcast_episode' => true,
+    _ => false,
+  };
+  if (audio || seconds < 60) {
+    return formatPlaybackTime(Duration(seconds: seconds));
+  }
   final minutes = (seconds / 60).round();
   if (minutes < 60) return l10n.durationMinutes(minutes);
   return l10n.durationHours(minutes ~/ 60, minutes % 60);
@@ -842,7 +863,12 @@ class DetailsIconButton extends StatefulWidget {
     required this.enabled,
     required this.onTap,
     this.selectedColor,
+    this.doneLabel,
   });
+
+  /// Vient de réussir (« Ajouté à la file ») : coche animée, et ce texte
+  /// dans la bulle.
+  final String? doneLabel;
 
   final IconData icon;
   final String label;
@@ -863,6 +889,7 @@ class _DetailsIconButtonState extends State<DetailsIconButton> {
   @override
   Widget build(BuildContext context) {
     final size = actionHeight(context);
+    final label = widget.doneLabel ?? widget.label;
     final color = widget.selected
         ? (widget.selectedColor ?? AppColors.primary)
         : AppColors.text;
@@ -873,14 +900,14 @@ class _DetailsIconButtonState extends State<DetailsIconButton> {
         skipTraversal: true,
         onFocusChange: (f) => setState(() => _focused = f),
         child: FocusHint(
-          label: widget.label,
+          label: label,
           child: SizedBox(
             width: size,
             height: size,
             child: FocusableCard(
               borderRadius: 999,
               onTap: widget.enabled ? widget.onTap : null,
-              semanticLabel: widget.label,
+              semanticLabel: label,
               child: AnimatedContainer(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
@@ -899,7 +926,10 @@ class _DetailsIconButtonState extends State<DetailsIconButton> {
                   ),
                 ),
                 alignment: Alignment.center,
-                child: Icon(widget.icon, size: size * 0.5, color: color),
+                child: DoneIcon(widget.icon,
+                    done: widget.doneLabel != null,
+                    size: size * 0.5,
+                    color: color),
               ),
             ),
           ),

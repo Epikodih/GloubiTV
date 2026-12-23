@@ -359,6 +359,25 @@ void main() {
           reason: 'liste rechargée (dernier scan)');
     });
 
+    testWidgets('« Rescanner de zéro » : confirmation, puis reset',
+        (tester) async {
+      await pumpSources(tester);
+      expect(find.bySemanticsLabel(fr.rescanFromZero), findsOneWidget);
+      await tester.tap(key('sources-rescan-zero'));
+      await tester.pumpAndSettle();
+      expect(find.text(fr.rescanFromZeroConfirm), findsOneWidget);
+      // « Annuler » : rien n'est envoyé.
+      await tester.tap(find.text(fr.cancel));
+      await tester.pumpAndSettle();
+      expect(backend.calls('POST', '/api/sources/scan'), isEmpty);
+
+      await tester.tap(key('sources-rescan-zero'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('confirm-rescan-zero'));
+      await settle(tester);
+      expect(backend.last('POST', '/api/sources/scan')!.body, {'reset': true});
+    });
+
     testWidgets('« Tout scanner » refusé : message du serveur', (tester) async {
       backend.fail('POST', '/api/sources/scan',
           status: 403, code: 'settings_forbidden', message: 'Interdit.');

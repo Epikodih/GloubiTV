@@ -344,7 +344,7 @@ void main() {
     });
 
     testWidgets(
-        'invité revenu aux comptes avec Retour : il peut créer un compte',
+        'invité revenu aux comptes par le menu : il peut créer un compte',
         (tester) async {
       await pumpFlow(tester);
       await tester.tap(find.text(fr.guestCard));
@@ -379,7 +379,19 @@ void main() {
                   }
                 ));
 
-      await tester.binding.handlePopRoute(); // touche Retour
+      // Touche Retour : propose de quitter ; encore Retour : on reste dans
+      // la médiathèque, profil gardé.
+      for (final asked in [findsOneWidget, findsNothing]) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text(fr.quitConfirm), asked);
+      }
+      expect(find.byType(LibraryScreen), findsOneWidget);
+      expect(guestActive, isTrue);
+
+      await tester.tap(find.byType(ProfileMenuButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(fr.switchProfile));
       await settle(tester);
       await tester.pumpAndSettle();
       expect(find.text(fr.whoIsWatching), findsOneWidget);

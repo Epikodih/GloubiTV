@@ -100,6 +100,20 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get continueWithoutPhone => 'Continuer sans téléphone';
+
+  @override
+  String get quitConfirm => 'Quitter GloubiTV ?';
+
+  @override
+  String totalDuration(String duration) {
+    return '$duration au total';
+  }
+
+  @override
+  String get quitApp => 'Quitter';
+
+  @override
   String get pairingTitle => 'Connecter la télécommande';
 
   @override
@@ -308,6 +322,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get navHome => 'Accueil';
 
   @override
+  String get navContinue => 'Continuer';
+
+  @override
   String get navWatchlist => 'À regarder';
 
   @override
@@ -343,6 +360,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get removeSource => 'Retirer';
+
+  @override
+  String get rescanFromZero => 'Rescanner de zéro';
+
+  @override
+  String get rescanFromZeroConfirm =>
+      'Vider la médiathèque et tout rescanner ? Les médias sont retrouvés, mais la progression, les favoris, les playlists et la file d’attente sont effacés. Les fichiers et les dossiers ne sont pas touchés.';
 
   @override
   String get scanAll => 'Tout scanner';
@@ -522,6 +546,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get emptyContinue =>
+      'Rien à continuer : les films et épisodes commencés s’affichent ici.';
+
+  @override
   String get emptyWatchlist => 'Ta liste « À regarder » est vide.';
 
   @override
@@ -558,6 +586,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playerPause => 'Pause';
+
+  @override
+  String get playerPrevious => 'Précédent';
+
+  @override
+  String get playerNext => 'Suivant';
 
   @override
   String get playerRewind => 'Reculer de 10 secondes';
@@ -662,6 +696,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get addToQueue => 'Ajouter à la file';
 
   @override
+  String playTitleNext(String title) {
+    return 'Lire $title ensuite';
+  }
+
+  @override
   String addTitleToQueue(String title) {
     return 'Ajouter $title à la file';
   }
@@ -678,7 +717,77 @@ class AppLocalizationsFr extends AppLocalizations {
   String get addedToQueue => 'Ajouté à la file.';
 
   @override
+  String get queueTitle => 'File d\'attente';
+
+  @override
+  String get queueEmpty => 'La file est vide.';
+
+  @override
+  String get queueClear => 'Tout vider';
+
+  @override
+  String get queueCurrent => 'En cours';
+
+  @override
+  String get queueHistory => 'Historique';
+
+  @override
+  String get queueUpNext => 'À suivre';
+
+  @override
+  String get queuePlayInOrder => 'Lire dans l\'ordre';
+
+  @override
+  String queueRemove(String title) {
+    return 'Retirer $title de la file';
+  }
+
+  @override
+  String queueUpNextCount(int count) {
+    return '$count à suivre';
+  }
+
+  @override
+  String queueHistoryCount(int count) {
+    return '$count dans l\'historique, au-dessus';
+  }
+
+  @override
   String get queueUpdateError => 'Impossible de modifier la file.';
+
+  @override
+  String get playChoiceTitle => 'Des médias attendent dans la file';
+
+  @override
+  String playChoiceWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count médias ajoutés à la file',
+      one: '1 média ajouté à la file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get playChoiceNow => 'Lire maintenant';
+
+  @override
+  String get playChoiceClears => 'La file est vidée';
+
+  @override
+  String get playChoiceAlbumClears => 'Lance l\'album, la file est vidée';
+
+  @override
+  String playChoiceCurrentAfter(String title) {
+    return '« $title » passe juste après';
+  }
+
+  @override
+  String get playChoiceNextDetail => 'Juste après le média en cours';
+
+  @override
+  String get playChoiceLastDetail => 'À la fin de la file';
 
   @override
   String get playStarted => 'Lecture lancée.';

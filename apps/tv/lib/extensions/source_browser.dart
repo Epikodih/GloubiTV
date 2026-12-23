@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../l10n/app_localizations.dart';
+import '../library/search_view.dart' show EscapeLeavesField;
+import '../library/media_details.dart' show formatDuration;
 import '../library/media_card.dart' show LibraryMessage;
 import '../widgets/pill_button.dart';
 import '../widgets/tv_page.dart';
@@ -175,7 +177,8 @@ class _SourceBrowserState extends State<SourceBrowser> {
                   ),
                 SizedBox(
                   width: MediaQuery.textScalerOf(context).scale(420),
-                  child: TextField(
+                  child: EscapeLeavesField(
+                      child: TextField(
                     key: const ValueKey('online-search'),
                     controller: _search,
                     style: AppText.label.copyWith(color: AppColors.text),
@@ -199,7 +202,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
                             BorderSide(color: AppColors.focus, width: 3),
                       ),
                     ),
-                  ),
+                  )),
                 ),
               ],
             ),
@@ -449,8 +452,8 @@ class _ItemDialogState extends State<_ItemDialog> {
                         if (it['year'] != null) TvChip(text: '${it['year']}'),
                         if (duration is num)
                           TvChip(
-                              text:
-                                  l10n.durationMinutes((duration / 60).round()),
+                              text: formatDuration(l10n, duration.toInt(),
+                                  kind: it['kind']),
                               icon: Icons.schedule_rounded),
                         if (license is String && license.isNotEmpty)
                           TvChip(text: license, icon: Icons.copyright_rounded),
